@@ -31,7 +31,11 @@ import { WidgetCard } from "./WidgetCard"
 import { WidgetSettingsDialog } from "./WidgetSettingsDialog"
 import { ImageGallery } from "../widgets/image-gallery/ImageGallery"
 import { GallerySettingsForm } from "../widgets/image-gallery/GallerySettingsForm"
-import { gallerySettings, type GallerySettings } from "../widgets/image-gallery/settings"
+import {
+  gallerySettings,
+  gallerySlideUrl,
+  type GallerySettings,
+} from "../widgets/image-gallery/settings"
 import { VideoWidget } from "../widgets/video/VideoWidget"
 import { VideoSettingsForm } from "../widgets/video/VideoSettingsForm"
 import { videoSettings, type VideoSettings } from "../widgets/video/settings"
@@ -527,7 +531,9 @@ export function Dashboard() {
           {card.view?.type === "image-gallery" ? (
             <ImageGallery
               id={card.id}
-              urls={card.view.settings.urls}
+              urls={card.view.settings.slides.map((slide) =>
+                gallerySlideUrl(slide.assetId),
+              )}
               index={card.view.settings.index}
               slideshow={card.view.settings.slideshow}
               duration={card.view.settings.duration}
@@ -584,7 +590,7 @@ export function Dashboard() {
             }))
           }}
         >
-          {settingsWidget.type === "image-gallery" && "urls" in settingsDraft ? (
+          {settingsWidget.type === "image-gallery" && "slides" in settingsDraft ? (
             <GallerySettingsForm
               key={settingsId}
               initial={settingsDraft}

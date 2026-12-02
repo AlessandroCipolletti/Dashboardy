@@ -6,6 +6,11 @@ if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
     exit;
 }
 
+$autoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($autoload)) {
+    require_once $autoload;
+}
+
 function parse_env_file(string $path): array
 {
     if (!is_file($path)) {
@@ -58,9 +63,36 @@ function app_config(): array
 
 function config_value(string $key, string $fallback = ''): string
 {
+    $fromEnv = getenv($key);
+    if (is_string($fromEnv) && $fromEnv !== '') {
+        return $fromEnv;
+    }
     $config = app_config();
     $value = $config[$key] ?? $fallback;
     return is_string($value) ? $value : $fallback;
+}
+
+function files_env(): array
+{
+    $merged = [];
+    foreach (app_config() as $key => $value) {
+        if (is_string($key) && is_string($value)) {
+            $merged[$key] = $value;
+        }
+    }
+    foreach (array_keys($_SERVER) as $key) {
+        if (!is_string($key)) {
+            continue;
+        }
+        if ($key !== 'REDIS_URL' && !str_starts_with($key, 'FILES_') && !str_starts_with($key, 'FILEVORA_')) {
+            continue;
+        }
+        $value = getenv($key);
+        if (is_string($value) && $value !== '') {
+            $merged[$key] = $value;
+        }
+    }
+    return $merged;
 }
 
 function db(): PDO

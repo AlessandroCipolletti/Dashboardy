@@ -1,0 +1,14 @@
+{
+  "name": "dashboardy/dashboardy",
+  "description": "Dashboard layout API and Filevora file storage",
+  "require": {
+    "php": ">=8.2",
+    "filevora/filevora": "^0.2"
+  },
+  "config": {
+    "platform": {
+      "php": "8.4.0"
+    },
+    "sort-packages": true
+  }
+}

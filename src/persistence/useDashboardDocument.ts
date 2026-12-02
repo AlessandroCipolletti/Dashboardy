@@ -5,18 +5,10 @@ import {
   seedDocument,
   type DashboardDocument,
 } from "../model/document"
+import { clientId } from "./clientId"
 
-const CLIENT_KEY = "dashboardy.clientId"
 const DOC_KEY = "dashboardy.document"
 const DEMO_KEY = "dashboardy.demoRevision"
-
-function clientId(): string {
-  const existing = localStorage.getItem(CLIENT_KEY)
-  if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing
-  const id = crypto.randomUUID()
-  localStorage.setItem(CLIENT_KEY, id)
-  return id
-}
 
 function loadLocal(): DashboardDocument {
   try {

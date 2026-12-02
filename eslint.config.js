@@ -6,7 +6,7 @@ import reactRefresh from "eslint-plugin-react-refresh"
 import prettier from "eslint-config-prettier"
 
 export default tseslint.config(
-  { ignores: ["dist/**", "storage/**", "node_modules/**"] },
+  { ignores: ["dist/**", "storage/**", "node_modules/**", "vendor/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

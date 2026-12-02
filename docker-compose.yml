@@ -1,0 +1,205 @@
+# Local stack: Vite, the PHP API, the Filevora worker, Postgres, Redis, and MinIO.
+# Data stays in named volumes. `docker compose down` keeps those volumes.
+
+name: dashboardy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - |-
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" == *200* ]]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  minio-init:
+    image: amazon/aws-cli:2.17.0
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "${FILES_S3_BUCKET}" 2>/dev/null \
+          || aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "${FILES_S3_BUCKET}"
+    restart: "no"
+
+  composer:
+    build:
+      context: docker/php
+    working_dir: /app
+    volumes:
+      - .:/app
+      - vendor_data:/app/vendor
+    command: composer install --no-interaction --prefer-dist --no-progress
+    restart: "no"
+
+  # Creates and updates the Filevora tables once per start. The PHP built-in server drops
+  # all state after each request, so with auto-migrate on, every request would re-run the
+  # ALTER TABLE statements and Postgres would log an error for each existing column.
+  migrate:
+    build:
+      context: docker/php
+    working_dir: /app
+    command: php vendor/bin/filevora migrate
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - vendor_data:/app/vendor
+    depends_on:
+      postgres:
+        condition: service_healthy
+      composer:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build:
+      context: docker/php
+    working_dir: /app
+    command: php -S 0.0.0.0:8080 server/router.php
+    env_file:
+      - .env
+    environment:
+      DB_SQLITE_PATH: /data/dashboard.sqlite
+      PHP_CLI_SERVER_WORKERS: "8"
+      FILEVORA_MINIO_FORWARD: "1"
+      FILEVORA_AUTO_MIGRATE: "false"
+    volumes:
+      - .:/app
+      - vendor_data:/app/vendor
+      - sqlite_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      composer:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Probe the PHP server with a cheap request. /api/files/health runs the Filevora
+      # doctor, which re-runs the schema migrations on every call and floods Postgres logs.
+      test:
+        [
+          "CMD",
+          "php",
+          "-r",
+          '$$s=@fsockopen(''127.0.0.1'', 8080, $$errno, $$errstr, 2); if (!$$s) exit(1); fwrite($$s, "GET /api/layout.php HTTP/1.0\r\nHost: localhost\r\nX-Client-Id: 00000000-0000-4000-8000-000000000000\r\n\r\n"); $$line=fgets($$s); fclose($$s); exit(is_string($$line) && str_starts_with($$line, "HTTP/") && (int) substr($$line, 9, 3) < 500 ? 0 : 1);',
+        ]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  worker:
+    build:
+      context: docker/php
+    working_dir: /app
+    command: php vendor/bin/filevora worker
+    env_file:
+      - .env
+    environment:
+      FILEVORA_MINIO_FORWARD: "1"
+      FILEVORA_AUTO_MIGRATE: "false"
+    volumes:
+      - .:/app
+      - vendor_data:/app/vendor
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      composer:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    image: node:22-bookworm
+    working_dir: /app
+    command:
+      [
+        "sh",
+        "-c",
+        "corepack enable && corepack prepare pnpm@10.32.1 --activate && pnpm install --frozen-lockfile && pnpm exec vite --host 0.0.0.0 --port 5173",
+      ]
+    environment:
+      API_PROXY_TARGET: http://api:8080
+      CHOKIDAR_USEPOLLING: "true"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - .:/app
+      - web_node_modules:/app/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  vendor_data:
+  sqlite_data:
+  web_node_modules:

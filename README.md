@@ -4,26 +4,48 @@ A grid dashboard you can use with a mouse or with touch. Widgets can be dragged 
 
 ## Requirements
 
-- Node.js 20 or later
-- pnpm 10
-- PHP 8.1 or later, with PDO SQLite locally and PDO MySQL on the host
-- An FTP account and a MySQL database on [Netsons](https://www.netsons.com), only when you want to publish
+- Docker, with Compose v2
+- Node.js 20 or later and pnpm 10, for `pnpm run ci` and `pnpm build` on the host
+- An FTP account and a MySQL database on [Netsons](https://www.netsons.com), only when you want to publish the static site
+
+Local work runs in Docker. The stack is Vite, the PHP API, a Filevora worker, Postgres, Redis, and MinIO.
 
 ## Local start
 
 ```bash
-pnpm install
 cp .env.example .env
+```
+
+Edit `.env` and replace `FILEVORA_GEMINI_API_KEY` with a key from Google AI Studio. The placeholder lets the API start, and image processing still runs, but descriptions and semantic search fail until the key is real. Replace `FILEVORA_SIGNING_SECRET` with a random string of at least 16 characters if this stack is shared.
+
+```bash
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite serves the interface and forwards `/api` to the PHP server on `127.0.0.1:8080`. The local database is the SQLite file `storage/dashboard.sqlite`, created on the first save. If PHP cannot be reached, the dashboard stays usable from the copy in `localStorage`.
+`pnpm dev` is `docker compose up --build`. Open `http://127.0.0.1:5173`.
+
+| Port             | What it is                                             |
+| ---------------- | ------------------------------------------------------ |
+| `127.0.0.1:5173` | Vite. It proxies `/api` to the PHP API.                |
+| `127.0.0.1:9000` | MinIO. Uploads are signed for `http://localhost:9000`. |
+| `127.0.0.1:9001` | MinIO console                                          |
+
+Filevora uses one S3 endpoint, `FILES_S3_ENDPOINT`, for its own calls and for the presigned URLs the browser uploads to. That endpoint is `http://localhost:9000`, so the browser needs no extra setup. The API and worker containers forward their own `127.0.0.1:9000` to the MinIO service so the same address works inside Docker.
+
+`pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
+
+Layouts stay in a SQLite file on a Docker volume. File metadata is in Postgres. File bytes are in MinIO. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
+
+The server decides whether an image gets a description: `FILEVORA_DESCRIBE_ASSETS=true` asks for one on every new asset, and the worker creates and saves it with the Gemini key. The browser never requests it. The progress feed reports processing first and then the description, and the settings form shows "describing" until the description is done. The image is usable as soon as processing ends, and a failed description does not remove it. After you change `.env`, run `docker compose up -d` so the containers pick up the new values. `docker compose restart` does not reload it.
+
+A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`, because the PHP built-in server keeps no state between requests and would otherwise re-run the migration on every request. Postgres logs a few "already exists" errors while `migrate` runs. They are harmless.
 
 ## Scripts
 
 | Script              | What it does                                                     |
 | ------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`          | Starts Vite and the PHP API                                      |
+| `pnpm dev`          | Builds and starts the Docker Compose stack                       |
+| `pnpm dev:down`     | Stops the stack and keeps the data volumes                       |
 | `pnpm typecheck`    | `tsc --noEmit`                                                   |
 | `pnpm lint`         | ESLint                                                           |
 | `pnpm format`       | Rewrites files with Prettier                                     |
@@ -72,6 +94,6 @@ Netsons uses cPanel and Apache. The public folder of the main domain is `public_
    - `DB_DRIVER=mysql`, `DB_HOST=localhost`, plus the database name, user, and password
 4. Run `pnpm bad`.
 
-Every deploy deletes everything inside `FTP_REMOTE_DIR`, then uploads `index.html`, the assets, `api/`, and `.htaccess`. It leaves folders outside that path alone, and it refuses to empty `public_html` by itself. The script runs only after `ci` and `build` have succeeded. If the upload is interrupted, the folder can stay empty until the next deploy.
+Every deploy deletes everything inside `FTP_REMOTE_DIR`, then uploads `index.html`, the assets, `api/`, and `.htaccess`. It leaves folders outside that path alone, and it refuses to empty `public_html` by itself. The script runs only after `ci` and `build` have succeeded. If the upload is interrupted, the folder can stay empty until the next deploy. That upload does not include Filevora, Postgres, Redis, or MinIO. Image upload, URL import, and semantic search exist only in the Docker stack.
 
 The generated `.htaccess` uses `RewriteBase` with `APP_BASE_PATH`, lets `api/` through, and sends every other route to `index.html`. `config.php` cannot be downloaded from the browser.

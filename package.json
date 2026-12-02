@@ -8,7 +8,8 @@
   },
   "packageManager": "pnpm@10.32.1",
   "scripts": {
-    "dev": "concurrently -k -n api,web -c blue,green \"php -S 127.0.0.1:8080 server/router.php\" \"vite\"",
+    "dev": "docker compose up --build",
+    "dev:down": "docker compose down",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -33,7 +34,6 @@
     "@types/react-dom": "^19.2.2",
     "@vitejs/plugin-react": "^5.1.0",
     "basic-ftp": "^5.1.0",
-    "concurrently": "^9.2.1",
     "dotenv": "^17.2.3",
     "eslint": "^9.39.1",
     "eslint-config-prettier": "^10.1.8",

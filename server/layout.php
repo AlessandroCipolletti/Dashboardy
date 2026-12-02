@@ -29,23 +29,20 @@ function sanitize_gallery_settings(mixed $settings): ?array
     if (!is_array($settings)) {
         return null;
     }
-    $urls = [];
-    $rawUrls = $settings['urls'] ?? [];
-    if (!is_array($rawUrls)) {
+    $slides = [];
+    $rawSlides = $settings['slides'] ?? [];
+    if (!is_array($rawSlides)) {
         return null;
     }
-    foreach ($rawUrls as $url) {
-        if (!is_string($url)) {
+    foreach ($rawSlides as $slide) {
+        if (!is_array($slide)) {
             return null;
         }
-        $trimmed = trim($url);
-        if ($trimmed === '') {
-            continue;
-        }
-        if (strlen($trimmed) > 2048) {
+        $assetId = $slide['assetId'] ?? '';
+        if (!is_string($assetId) || preg_match('/^file_[A-Za-z0-9_-]+$/', $assetId) !== 1 || strlen($assetId) > 128) {
             return null;
         }
-        $urls[] = $trimmed;
+        $slides[] = ['assetId' => $assetId];
     }
     $index = $settings['index'] ?? 0;
     if (!is_int($index) && !(is_numeric($index) && (int) $index == $index)) {
@@ -55,10 +52,10 @@ function sanitize_gallery_settings(mixed $settings): ?array
     if ($index < 0) {
         return null;
     }
-    if (count($urls) === 0) {
+    if (count($slides) === 0) {
         $index = 0;
-    } elseif ($index >= count($urls)) {
-        $index = count($urls) - 1;
+    } elseif ($index >= count($slides)) {
+        $index = count($slides) - 1;
     }
     if (!array_key_exists('slideshow', $settings)) {
         $slideshow = false;
@@ -76,7 +73,7 @@ function sanitize_gallery_settings(mixed $settings): ?array
         return null;
     }
     return [
-        'urls' => $urls,
+        'slides' => $slides,
         'index' => $index,
         'slideshow' => $slideshow,
         'duration' => $duration,
@@ -151,7 +148,7 @@ function sanitize_document(mixed $document): ?array
         $stored = ['id' => $id, 'type' => $type, 'w' => $w, 'h' => $h, 'x' => $x, 'y' => $y];
         if ($type === 'image-gallery') {
             $settings = sanitize_gallery_settings($widget['settings'] ?? [
-                'urls' => [],
+                'slides' => [],
                 'index' => 0,
                 'slideshow' => false,
                 'duration' => 5,
