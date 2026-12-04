@@ -101,44 +101,26 @@ function db(): PDO
     if ($pdo instanceof PDO) {
         return $pdo;
     }
-    $driver = config_value('DB_DRIVER', 'sqlite');
-    if ($driver === 'mysql') {
-        $host = config_value('DB_HOST', 'localhost');
-        $port = config_value('DB_PORT', '3306');
-        $name = config_value('DB_NAME');
-        $user = config_value('DB_USER');
-        $password = config_value('DB_PASSWORD');
-        $pdo = new PDO(
-            "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4",
-            $user,
-            $password,
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
-        $pdo->exec(
-            'CREATE TABLE IF NOT EXISTS layouts (
-                client_id VARCHAR(64) PRIMARY KEY,
-                document LONGTEXT NOT NULL,
-                updated_at BIGINT NOT NULL
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
-        );
-        return $pdo;
+    $host = config_value('DB_HOST', 'localhost');
+    $port = config_value('DB_PORT', '3306');
+    $name = config_value('DB_NAME');
+    $user = config_value('DB_USER');
+    $password = config_value('DB_PASSWORD');
+    if ($name === '' || $user === '') {
+        throw new RuntimeException('MySQL requires DB_NAME and DB_USER');
     }
-
-    $path = config_value('DB_SQLITE_PATH', 'storage/dashboard.sqlite');
-    if ($path === '' || $path[0] !== '/') {
-        $path = dirname(__DIR__) . '/' . ltrim($path, '/');
-    }
-    $directory = dirname($path);
-    if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-        throw new RuntimeException('Cannot create the SQLite directory');
-    }
-    $pdo = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo = new PDO(
+        "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4",
+        $user,
+        $password,
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS layouts (
-            client_id TEXT PRIMARY KEY,
-            document TEXT NOT NULL,
-            updated_at INTEGER NOT NULL
-        )'
+            client_id VARCHAR(64) PRIMARY KEY,
+            document LONGTEXT NOT NULL,
+            updated_at BIGINT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
     );
     return $pdo;
 }

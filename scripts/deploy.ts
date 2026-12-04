@@ -54,24 +54,19 @@ RewriteRule ^ index.html [L]
 }
 
 function configPhp(): string {
-  const driver = process.env.DB_DRIVER?.trim() || "mysql"
-  if (driver === "mysql") {
-    required("DB_HOST")
-    required("DB_NAME")
-    required("DB_USER")
-    if (process.env.DB_PASSWORD === undefined)
-      throw new Error("Manca DB_PASSWORD nel file .env")
-  }
+  required("DB_HOST")
+  required("DB_NAME")
+  required("DB_USER")
+  if (process.env.DB_PASSWORD === undefined)
+    throw new Error("Manca DB_PASSWORD nel file .env")
   return `<?php
 declare(strict_types=1);
 return [
-  'DB_DRIVER' => ${phpString(driver)},
   'DB_HOST' => ${phpString(process.env.DB_HOST ?? "localhost")},
   'DB_PORT' => ${phpString(process.env.DB_PORT ?? "3306")},
   'DB_NAME' => ${phpString(process.env.DB_NAME ?? "")},
   'DB_USER' => ${phpString(process.env.DB_USER ?? "")},
   'DB_PASSWORD' => ${phpString(process.env.DB_PASSWORD ?? "")},
-  'DB_SQLITE_PATH' => ${phpString(process.env.DB_SQLITE_PATH ?? "storage/dashboard.sqlite")},
 ];
 `
 }

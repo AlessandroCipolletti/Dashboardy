@@ -1,22 +1,33 @@
-# Local stack: Vite, the PHP API, the Filevora worker, Postgres, Redis, and MinIO.
+# Local stack: Vite, the PHP API, the Filevora worker, MySQL, Redis, and MinIO.
 # Data stays in named volumes. `docker compose down` keeps those volumes.
 
 name: dashboardy
 
 services:
-  postgres:
-    image: postgres:16-alpine
+  mysql:
+    image: mysql:8.4
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-uroot",
+          "-p${MYSQL_ROOT_PASSWORD}",
+        ]
       interval: 3s
       timeout: 5s
-      retries: 30
+      retries: 40
+      start_period: 20s
 
   redis:
     image: redis:7-alpine
@@ -84,7 +95,7 @@ services:
 
   # Creates and updates the Filevora tables once per start. The PHP built-in server drops
   # all state after each request, so with auto-migrate on, every request would re-run the
-  # ALTER TABLE statements and Postgres would log an error for each existing column.
+  # ALTER TABLE statements.
   migrate:
     build:
       context: docker/php
@@ -96,7 +107,7 @@ services:
       - .:/app
       - vendor_data:/app/vendor
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
       composer:
         condition: service_completed_successfully
@@ -110,16 +121,19 @@ services:
     env_file:
       - .env
     environment:
-      DB_SQLITE_PATH: /data/dashboard.sqlite
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${MYSQL_DATABASE}
+      DB_USER: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
       PHP_CLI_SERVER_WORKERS: "8"
       FILEVORA_MINIO_FORWARD: "1"
       FILEVORA_AUTO_MIGRATE: "false"
     volumes:
       - .:/app
       - vendor_data:/app/vendor
-      - sqlite_data:/data
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -133,7 +147,7 @@ services:
         condition: service_completed_successfully
     healthcheck:
       # Probe the PHP server with a cheap request. /api/files/health runs the Filevora
-      # doctor, which re-runs the schema migrations on every call and floods Postgres logs.
+      # doctor, which re-runs the schema migrations on every call.
       test:
         [
           "CMD",
@@ -160,7 +174,7 @@ services:
       - .:/app
       - vendor_data:/app/vendor
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -197,9 +211,8 @@ services:
         condition: service_healthy
 
 volumes:
-  postgres_data:
+  mysql_data:
   redis_data:
   minio_data:
   vendor_data:
-  sqlite_data:
   web_node_modules:

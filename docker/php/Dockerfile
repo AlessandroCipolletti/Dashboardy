@@ -12,7 +12,7 @@ RUN apt-get update \
         qpdf \
         unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && install-php-extensions imagick gd pdo_pgsql pdo_sqlite pcntl zip \
+    && install-php-extensions imagick gd pdo_mysql pcntl zip \
     && echo "memory_limit=1G" > "$PHP_INI_DIR/conf.d/zz-dashboardy.ini"
 
 RUN apt-get update \

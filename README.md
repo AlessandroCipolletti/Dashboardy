@@ -8,7 +8,7 @@ A grid dashboard you can use with a mouse or with touch. Widgets can be dragged 
 - Node.js 20 or later and pnpm 10, for `pnpm run ci` and `pnpm build` on the host
 - An FTP account and a MySQL database on [Netsons](https://www.netsons.com), only when you want to publish the static site
 
-Local work runs in Docker. The stack is Vite, the PHP API, a Filevora worker, Postgres, Redis, and MinIO.
+Local work runs in Docker. The stack is Vite, the PHP API, a Filevora worker, MySQL, Redis, and MinIO.
 
 ## Local start
 
@@ -34,11 +34,11 @@ Filevora uses one S3 endpoint, `FILES_S3_ENDPOINT`, for its own calls and for th
 
 `pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
 
-Layouts stay in a SQLite file on a Docker volume. File metadata is in Postgres. File bytes are in MinIO. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
+Dashboardy owns one MySQL database. Layouts live in the `layouts` table. Filevora uses the same database for asset metadata (`filevora_*` tables) through `FILEVORA_DATABASE_URL`. File bytes stay in MinIO, or in S3 when that storage is configured. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
 
 The server decides whether an image gets a description: `FILEVORA_DESCRIBE_ASSETS=true` asks for one on every new asset, and the worker creates and saves it with the Gemini key. The browser never requests it. The progress feed reports processing first and then the description, and the settings form shows "describing" until the description is done. The image is usable as soon as processing ends, and a failed description does not remove it. After you change `.env`, run `docker compose up -d` so the containers pick up the new values. `docker compose restart` does not reload it.
 
-A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`, because the PHP built-in server keeps no state between requests and would otherwise re-run the migration on every request. Postgres logs a few "already exists" errors while `migrate` runs. They are harmless.
+A one-shot `migrate` container creates the Filevora tables in that MySQL database before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`, because the PHP built-in server keeps no state between requests and would otherwise re-run the migration on every request. The API creates the `layouts` table on the first layout request.
 
 ## Scripts
 
@@ -91,9 +91,9 @@ Netsons uses cPanel and Apache. The public folder of the main domain is `public_
    - `FTP_HOST` to the server name shown in cPanel, port `21`
    - `FTP_USER` and `FTP_PASSWORD`
    - `FTP_REMOTE_DIR=public_html/dashboard`, or only `dashboard` if the FTP user is already confined to `public_html`
-   - `DB_DRIVER=mysql`, `DB_HOST=localhost`, plus the database name, user, and password
+   - `DB_HOST=localhost`, plus the cPanel database name, user, and password
 4. Run `pnpm bad`.
 
-Every deploy deletes everything inside `FTP_REMOTE_DIR`, then uploads `index.html`, the assets, `api/`, and `.htaccess`. It leaves folders outside that path alone, and it refuses to empty `public_html` by itself. The script runs only after `ci` and `build` have succeeded. If the upload is interrupted, the folder can stay empty until the next deploy. That upload does not include Filevora, Postgres, Redis, or MinIO. Image upload, URL import, and semantic search exist only in the Docker stack.
+Every deploy deletes everything inside `FTP_REMOTE_DIR`, then uploads `index.html`, the assets, `api/`, and `.htaccess`. It leaves folders outside that path alone, and it refuses to empty `public_html` by itself. The script runs only after `ci` and `build` have succeeded. If the upload is interrupted, the folder can stay empty until the next deploy. That upload does not include Filevora, Redis, or MinIO. Image upload, URL import, and semantic search exist only in the Docker stack. The FTP site stores layouts in the Netsons MySQL database. It does not run the Filevora worker.
 
 The generated `.htaccess` uses `RewriteBase` with `APP_BASE_PATH`, lets `api/` through, and sends every other route to `index.html`. `config.php` cannot be downloaded from the browser.

@@ -207,17 +207,10 @@ try {
             fail(500, 'encode failed');
         }
         $updatedAt = $document['updatedAt'];
-        if (config_value('DB_DRIVER', 'sqlite') === 'mysql') {
-            $stmt = $pdo->prepare(
-                'INSERT INTO layouts (client_id, document, updated_at) VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE document = VALUES(document), updated_at = VALUES(updated_at)'
-            );
-        } else {
-            $stmt = $pdo->prepare(
-                'INSERT INTO layouts (client_id, document, updated_at) VALUES (?, ?, ?)
-                 ON CONFLICT(client_id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at'
-            );
-        }
+        $stmt = $pdo->prepare(
+            'INSERT INTO layouts (client_id, document, updated_at) VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE document = VALUES(document), updated_at = VALUES(updated_at)'
+        );
         $stmt->execute([$id, $json, $updatedAt]);
         echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
         exit;
