@@ -3,7 +3,7 @@
   "description": "Dashboard layout API and Filevora file storage",
   "require": {
     "php": ">=8.2",
-    "filevora/filevora": "^0.2"
+    "filevora/filevora": "^0.5.1"
   },
   "config": {
     "platform": {

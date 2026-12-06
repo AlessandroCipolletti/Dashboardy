@@ -103,12 +103,22 @@ services:
     command: php vendor/bin/filevora migrate
     env_file:
       - .env
+    environment:
+      # createFiles validates Redis and S3 config even though migrate only touches MySQL.
+      FILEVORA_MINIO_FORWARD: "1"
+      FILEVORA_AUTO_MIGRATE: "true"
     volumes:
       - .:/app
       - vendor_data:/app/vendor
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
       composer:
         condition: service_completed_successfully
     restart: "no"

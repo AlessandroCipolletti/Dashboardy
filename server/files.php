@@ -13,6 +13,7 @@ function files(): Filevora\Server\FileService
     if ($files instanceof Filevora\Server\FileService) {
         return $files;
     }
+    // Filevora 0.5.1+ requires FILEVORA_DATABASE_URL, REDIS_URL, and S3 in the env map.
     $files = createFiles([], files_env());
     return $files;
 }

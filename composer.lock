@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1a88ce7321efd8739736cd810fbc9141",
+    "content-hash": "ff24f6060922353927fe8f348226c05d",
     "packages": [
         {
             "name": "filevora/filevora",
-            "version": "v0.2.0",
+            "version": "v0.5.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/AlessandroCipolletti/Filevora-PHP.git",
-                "reference": "de5d193fd9d49cf7992116485312b7ae4112e13a"
+                "reference": "a8d6b26fb12f5f001ea73595bd7e1a172c938581"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AlessandroCipolletti/Filevora-PHP/zipball/de5d193fd9d49cf7992116485312b7ae4112e13a",
-                "reference": "de5d193fd9d49cf7992116485312b7ae4112e13a",
+                "url": "https://api.github.com/repos/AlessandroCipolletti/Filevora-PHP/zipball/a8d6b26fb12f5f001ea73595bd7e1a172c938581",
+                "reference": "a8d6b26fb12f5f001ea73595bd7e1a172c938581",
                 "shasum": ""
             },
             "require": {
@@ -65,26 +65,26 @@
             "license": [
                 "MIT"
             ],
-            "description": "Headless PHP SDK for resumable uploads, private storage, background derivatives, and short-lived delivery. PHP port of Filevora.",
+            "description": "Headless PHP SDK for resumable uploads, private storage, background derivatives, and short-lived delivery.",
             "support": {
                 "issues": "https://github.com/AlessandroCipolletti/Filevora-PHP/issues",
-                "source": "https://github.com/AlessandroCipolletti/Filevora-PHP/tree/v0.2.0"
+                "source": "https://github.com/AlessandroCipolletti/Filevora-PHP/tree/v0.5.1"
             },
-            "time": "2026-11-30T14:27:02+00:00",
-            "published-time": "2026-11-30T14:27:07+00:00"
+            "time": "2026-12-06T11:12:51+00:00",
+            "published-time": "2026-12-06T11:12:55+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
-            "version": "2.13.6",
+            "version": "2.13.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/psr7.git",
-                "reference": "2bd3dccf56e99cdacf74b1ad5e06a08a5a7739f2"
+                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/psr7/zipball/2bd3dccf56e99cdacf74b1ad5e06a08a5a7739f2",
-                "reference": "2bd3dccf56e99cdacf74b1ad5e06a08a5a7739f2",
+                "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb",
                 "shasum": ""
             },
             "require": {
@@ -174,7 +174,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/psr7/issues",
-                "source": "https://github.com/guzzle/psr7/tree/2.13.6"
+                "source": "https://github.com/guzzle/psr7/tree/2.13.7"
             },
             "funding": [
                 {
@@ -190,8 +190,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-21T23:48:40+00:00",
-            "published-time": "2026-11-21T23:49:39+00:00"
+            "time": "2026-12-06T00:13:21+00:00",
+            "published-time": "2026-12-06T00:14:32+00:00"
         },
         {
             "name": "psr/http-client",

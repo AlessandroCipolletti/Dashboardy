@@ -34,7 +34,7 @@ Filevora uses one S3 endpoint, `FILES_S3_ENDPOINT`, for its own calls and for th
 
 `pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
 
-Dashboardy owns one MySQL database. Layouts live in the `layouts` table. Filevora uses the same database for asset metadata (`filevora_*` tables) through `FILEVORA_DATABASE_URL`. File bytes stay in MinIO, or in S3 when that storage is configured. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
+Dashboardy owns one MySQL database. Layouts live in the `layouts` table. Filevora 0.5.1+ requires that same database (`FILEVORA_DATABASE_URL`), Redis (`REDIS_URL`), and S3/MinIO for object bytes. Asset metadata lives in `filevora_*` tables. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
 
 The server decides whether an image gets a description: `FILEVORA_DESCRIBE_ASSETS=true` asks for one on every new asset, and the worker creates and saves it with the Gemini key. The browser never requests it. The progress feed reports processing first and then the description, and the settings form shows "describing" until the description is done. The image is usable as soon as processing ends, and a failed description does not remove it. After you change `.env`, run `docker compose up -d` so the containers pick up the new values. `docker compose restart` does not reload it.
 
