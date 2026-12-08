@@ -1,11 +1,7 @@
 dist
 storage
 node_modules
-vendor
-server
-package-lock.json
 pnpm-lock.yaml
-composer.lock
 .pnpm-store
 .cursor
 .vscode

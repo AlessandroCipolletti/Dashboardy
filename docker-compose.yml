@@ -1,33 +1,23 @@
-# Local stack: Vite, the PHP API, the Filevora worker, MySQL, Redis, and MinIO.
+# Local stack: Vite, the Node API, the Filevora worker, Postgres, Redis, and MinIO.
 # Data stays in named volumes. `docker compose down` keeps those volumes.
 
 name: dashboardy
 
 services:
-  mysql:
-    image: mysql:8.4
+  postgres:
+    image: postgres:16-alpine
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        [
-          "CMD",
-          "mysqladmin",
-          "ping",
-          "-h",
-          "127.0.0.1",
-          "-uroot",
-          "-p${MYSQL_ROOT_PASSWORD}",
-        ]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 3s
       timeout: 5s
       retries: 40
-      start_period: 20s
+      start_period: 10s
 
   redis:
     image: redis:7-alpine
@@ -83,35 +73,36 @@ services:
           || aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "${FILES_S3_BUCKET}"
     restart: "no"
 
-  composer:
+  deps:
     build:
-      context: docker/php
+      context: docker/node
     working_dir: /app
+    command: ["sh", "/app/docker/node/install-deps.sh"]
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     volumes:
       - .:/app
-      - vendor_data:/app/vendor
-    command: composer install --no-interaction --prefer-dist --no-progress
+      - ../Filevora:/src/Filevora:ro
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
     restart: "no"
 
-  # Creates and updates the Filevora tables once per start. The PHP built-in server drops
-  # all state after each request, so with auto-migrate on, every request would re-run the
-  # ALTER TABLE statements.
   migrate:
     build:
-      context: docker/php
+      context: docker/node
     working_dir: /app
-    command: php vendor/bin/filevora migrate
+    command: ["pnpm", "exec", "filevora", "migrate"]
     env_file:
       - .env
     environment:
-      # createFiles validates Redis and S3 config even though migrate only touches MySQL.
       FILEVORA_MINIO_FORWARD: "1"
       FILEVORA_AUTO_MIGRATE: "true"
     volumes:
       - .:/app
-      - vendor_data:/app/vendor
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -119,31 +110,29 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      composer:
+      deps:
         condition: service_completed_successfully
     restart: "no"
 
   api:
     build:
-      context: docker/php
+      context: docker/node
     working_dir: /app
-    command: php -S 0.0.0.0:8080 server/router.php
+    command: ["pnpm", "exec", "tsx", "server/index.ts"]
     env_file:
       - .env
     environment:
-      DB_HOST: mysql
-      DB_PORT: "3306"
-      DB_NAME: ${MYSQL_DATABASE}
-      DB_USER: ${MYSQL_USER}
-      DB_PASSWORD: ${MYSQL_PASSWORD}
-      PHP_CLI_SERVER_WORKERS: "8"
+      FILES_ENV: development
       FILEVORA_MINIO_FORWARD: "1"
       FILEVORA_AUTO_MIGRATE: "false"
+    ports:
+      - "127.0.0.1:8080:8080"
     volumes:
       - .:/app
-      - vendor_data:/app/vendor
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -151,19 +140,17 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      composer:
+      deps:
         condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      # Probe the PHP server with a cheap request. /api/files/health runs the Filevora
-      # doctor, which re-runs the schema migrations on every call.
       test:
         [
           "CMD",
-          "php",
-          "-r",
-          '$$s=@fsockopen(''127.0.0.1'', 8080, $$errno, $$errstr, 2); if (!$$s) exit(1); fwrite($$s, "GET /api/layout.php HTTP/1.0\r\nHost: localhost\r\nX-Client-Id: 00000000-0000-4000-8000-000000000000\r\n\r\n"); $$line=fgets($$s); fclose($$s); exit(is_string($$line) && str_starts_with($$line, "HTTP/") && (int) substr($$line, 9, 3) < 500 ? 0 : 1);',
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/layout',{headers:{'X-Client-Id':'00000000-0000-4000-8000-000000000000'}}).then((response)=>process.exit(response.status<500?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 5s
       timeout: 10s
@@ -172,9 +159,9 @@ services:
 
   worker:
     build:
-      context: docker/php
+      context: docker/node
     working_dir: /app
-    command: php vendor/bin/filevora worker
+    command: ["pnpm", "exec", "filevora", "worker"]
     env_file:
       - .env
     environment:
@@ -182,9 +169,10 @@ services:
       FILEVORA_AUTO_MIGRATE: "false"
     volumes:
       - .:/app
-      - vendor_data:/app/vendor
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -192,21 +180,17 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      composer:
+      deps:
         condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
 
   web:
-    image: node:22-bookworm
+    build:
+      context: docker/node
     working_dir: /app
-    command:
-      [
-        "sh",
-        "-c",
-        "corepack enable && corepack prepare pnpm@10.32.1 --activate && pnpm install --frozen-lockfile && pnpm exec vite --host 0.0.0.0 --port 5173",
-      ]
+    command: ["pnpm", "exec", "vite", "--host", "0.0.0.0", "--port", "5173"]
     environment:
       API_PROXY_TARGET: http://api:8080
       CHOKIDAR_USEPOLLING: "true"
@@ -215,14 +199,49 @@ services:
       - "127.0.0.1:5173:5173"
     volumes:
       - .:/app
-      - web_node_modules:/app/node_modules
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
     depends_on:
+      deps:
+        condition: service_completed_successfully
       api:
         condition: service_healthy
 
+  tests:
+    profiles: ["test"]
+    build:
+      context: docker/node
+    working_dir: /app
+    command:
+      [
+        "sh",
+        "-c",
+        "pnpm exec filevora migrate && node --import tsx --test server/stack.local.test.ts",
+      ]
+    env_file:
+      - .env
+    environment:
+      FILEVORA_MINIO_FORWARD: "1"
+      FILEVORA_AUTO_MIGRATE: "true"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      - filevora_build:/Filevora
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      deps:
+        condition: service_completed_successfully
+
 volumes:
-  mysql_data:
+  postgres_data:
   redis_data:
   minio_data:
-  vendor_data:
-  web_node_modules:
+  node_modules:
+  filevora_build:

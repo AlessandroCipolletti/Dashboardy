@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     plugins: [react()],
+    optimizeDeps: { exclude: ["filevora"] },
     server: {
       proxy: apiProxy(base),
       watch: { usePolling: process.env.CHOKIDAR_USEPOLLING === "true" },

@@ -5,14 +5,20 @@ A grid dashboard you can use with a mouse or with touch. Widgets can be dragged 
 ## Requirements
 
 - Docker, with Compose v2
-- Node.js 20 or later and pnpm 10, for `pnpm run ci` and `pnpm build` on the host
-- An FTP account and a MySQL database on [Netsons](https://www.netsons.com), only when you want to publish the static site
+- Node.js 22.13 or later and pnpm 10, for `pnpm test` and `pnpm run ci` on the host
+- The [Filevora](https://github.com/AlessandroCipolletti/Filevora) repo checked out next to this one, at `../Filevora`
 
-Local work runs in Docker. The stack is Vite, the PHP API, a Filevora worker, MySQL, Redis, and MinIO.
+Local work runs in Docker. The stack is Vite, a Node API, a Filevora worker, PostgreSQL, Redis, and MinIO. That is the same runtime a later Railway deploy can host: one web process, one API process, and one worker, with Postgres and Redis beside them.
 
 ## Local start
 
+Build the Filevora package once on the host. `pnpm run ci` typechecks against it.
+
 ```bash
+cd ../Filevora
+pnpm install
+pnpm --filter filevora build
+cd ../Dashboardy
 cp .env.example .env
 ```
 
@@ -24,45 +30,49 @@ pnpm dev
 
 `pnpm dev` is `docker compose up --build`. Open `http://127.0.0.1:5173`.
 
-| Port             | What it is                                             |
-| ---------------- | ------------------------------------------------------ |
-| `127.0.0.1:5173` | Vite. It proxies `/api` to the PHP API.                |
-| `127.0.0.1:9000` | MinIO. Uploads are signed for `http://localhost:9000`. |
-| `127.0.0.1:9001` | MinIO console                                          |
+| Port             | What it is                                                   |
+| ---------------- | ------------------------------------------------------------ |
+| `127.0.0.1:5173` | Vite. It proxies `/api` to the Node API.                     |
+| `127.0.0.1:8080` | Node API. Layouts are `/api/layout`. Files are `/api/files`. |
+| `127.0.0.1:9000` | MinIO S3. `FILES_S3_ENDPOINT` is `http://localhost:9000`.    |
+| `127.0.0.1:9001` | MinIO console                                                |
 
-Filevora uses one S3 endpoint, `FILES_S3_ENDPOINT`, for its own calls and for the presigned URLs the browser uploads to. That endpoint is `http://localhost:9000`, so the browser needs no extra setup. The API and worker containers forward their own `127.0.0.1:9000` to the MinIO service so the same address works inside Docker.
+The browser sends each image part to the API. Filevora writes the bytes to MinIO. The API and the worker call S3 at `http://localhost:9000`, and those containers forward their own `127.0.0.1:9000` to the MinIO service. When a session also returns a signed part URL, the browser uploads to that URL instead. Signed URLs use the same `localhost:9000` address, so port 9000 on the host has to be free before `pnpm dev`.
 
 `pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
 
-Dashboardy owns one MySQL database. Layouts live in the `layouts` table. Filevora 0.5.1+ requires that same database (`FILEVORA_DATABASE_URL`), Redis (`REDIS_URL`), and S3/MinIO for object bytes. Asset metadata lives in `filevora_*` tables. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
+Dashboardy owns one PostgreSQL database. Layouts live in the `layouts` table. Filevora uses that same database (`DATABASE_URL` and `FILEVORA_DATABASE_URL`), Redis (`REDIS_URL`), and S3/MinIO for object bytes. Asset metadata lives in `filevora_*` tables. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
 
 The server decides whether an image gets a description: `FILEVORA_DESCRIBE_ASSETS=true` asks for one on every new asset, and the worker creates and saves it with the Gemini key. The browser never requests it. The progress feed reports processing first and then the description, and the settings form shows "describing" until the description is done. The image is usable as soon as processing ends, and a failed description does not remove it. After you change `.env`, run `docker compose up -d` so the containers pick up the new values. `docker compose restart` does not reload it.
 
-A one-shot `migrate` container creates the Filevora tables in that MySQL database before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`, because the PHP built-in server keeps no state between requests and would otherwise re-run the migration on every request. The API creates the `layouts` table on the first layout request.
+A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`. The API creates the `layouts` table on the first layout request.
+
+The API listens on port 8080 inside the stack. `pnpm build:server` writes the same process to `dist/server/index.js`, started with `node dist/server/index.js`. The dev stack runs it through `tsx` so the TypeScript sources stay live.
 
 ## Scripts
 
-| Script              | What it does                                                     |
-| ------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`          | Builds and starts the Docker Compose stack                       |
-| `pnpm dev:down`     | Stops the stack and keeps the data volumes                       |
-| `pnpm typecheck`    | `tsc --noEmit`                                                   |
-| `pnpm lint`         | ESLint                                                           |
-| `pnpm format`       | Rewrites files with Prettier                                     |
-| `pnpm format:check` | Checks Prettier without rewriting                                |
-| `pnpm knip`         | Unused files and exports                                         |
-| `pnpm circular`     | Circular dependencies with madge                                 |
-| `pnpm ci`           | Runs typecheck, lint, format:check, knip, and circular, in order |
-| `pnpm build`        | Production build, with the `APP_BASE_PATH` prefix                |
-| `pnpm deploy`       | Empties the FTP folder and uploads the build just produced       |
-| `pnpm bad`          | `ci`, then `build`, then `deploy`                                |
+| Script              | What it does                                                                   |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`          | Builds and starts the Docker Compose stack                                     |
+| `pnpm dev:down`     | Stops the stack and keeps the data volumes                                     |
+| `pnpm test`         | Layout and routing tests. No Docker                                            |
+| `pnpm test:local`   | One Compose run against Postgres, Redis, and MinIO: layout, upload, and health |
+| `pnpm typecheck`    | `tsc --noEmit`                                                                 |
+| `pnpm lint`         | ESLint                                                                         |
+| `pnpm format`       | Rewrites files with Prettier                                                   |
+| `pnpm format:check` | Checks Prettier without rewriting                                              |
+| `pnpm knip`         | Unused files and exports                                                       |
+| `pnpm circular`     | Circular dependencies with madge                                               |
+| `pnpm ci`           | Typecheck, lint, format:check, knip, circular, and `pnpm test`, in order       |
+| `pnpm build`        | Production build of the static app, with the `APP_BASE_PATH` prefix            |
+| `pnpm build:server` | Compiles the API to `dist/server/`                                             |
 
 `ci` also runs on its own in two places:
 
 - before a push, through the Husky hook `.husky/pre-push`
 - on GitHub, on every push to the `main` branch (`.github/workflows/ci.yml`)
 
-Deploy does not run on GitHub. FTP and database passwords stay in the local `.env`.
+GitHub checks out Filevora, builds it, and links it beside this repo before `pnpm install`. `pnpm test:local` stays on your machine, where Docker is already the local stack.
 
 ## Grid
 
@@ -79,21 +89,3 @@ A widget’s inner padding equals the grid gap. The padding background is the pa
 With a mouse, a drag starts at once from the widget body, which lifts slightly. If the pointer rests for half a second in the padding, the curved bottom corners and the delete button appear. Resize snaps to the allowed sizes and, on release, the widget keeps the size already shown. If the new footprint covers other widgets, those move to the right or onto the row below.
 
 On touch, a press of about 350ms in the center drags, a press on the bottom edge resizes, and a press on the top edge shows the controls.
-
-## Publishing on Netsons
-
-Netsons uses cPanel and Apache. The public folder of the main domain is `public_html`. PHP and MySQL run on the same machine: from PHP the database host is `localhost`, port `3306`. Database and user names created in cPanel carry the account prefix, for example `account_dashboard` and `account_dash`. Remote MySQL access is not required.
-
-1. In cPanel → MySQL Databases, create the database and the user, then assign the user to the database with all privileges. The `layouts` table is created by the first request to the API.
-2. In cPanel → MultiPHP Manager, set PHP 8.1 or later for the domain.
-3. In the production `.env`, set:
-   - `APP_BASE_PATH=/dashboard/` if the site should live at `https://domain/dashboard/`
-   - `FTP_HOST` to the server name shown in cPanel, port `21`
-   - `FTP_USER` and `FTP_PASSWORD`
-   - `FTP_REMOTE_DIR=public_html/dashboard`, or only `dashboard` if the FTP user is already confined to `public_html`
-   - `DB_HOST=localhost`, plus the cPanel database name, user, and password
-4. Run `pnpm bad`.
-
-Every deploy deletes everything inside `FTP_REMOTE_DIR`, then uploads `index.html`, the assets, `api/`, and `.htaccess`. It leaves folders outside that path alone, and it refuses to empty `public_html` by itself. The script runs only after `ci` and `build` have succeeded. If the upload is interrupted, the folder can stay empty until the next deploy. That upload does not include Filevora, Redis, or MinIO. Image upload, URL import, and semantic search exist only in the Docker stack. The FTP site stores layouts in the Netsons MySQL database. It does not run the Filevora worker.
-
-The generated `.htaccess` uses `RewriteBase` with `APP_BASE_PATH`, lets `api/` through, and sends every other route to `index.html`. `config.php` cannot be downloaded from the browser.

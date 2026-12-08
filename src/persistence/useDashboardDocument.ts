@@ -34,7 +34,7 @@ function saveLocal(document: DashboardDocument): void {
 }
 
 function apiUrl(): string {
-  return `${import.meta.env.BASE_URL}api/layout.php`
+  return `${import.meta.env.BASE_URL}api/layout`
 }
 
 async function fetchRemote(id: string): Promise<DashboardDocument | null> {

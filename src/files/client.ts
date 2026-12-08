@@ -9,7 +9,7 @@ type SessionResponse = {
   assetId: string
   partSize: number
   partCount: number
-  partUrls: Record<string, string>
+  partUrls?: Record<string, string>
 }
 
 type ProgressSnapshot = {
@@ -84,16 +84,27 @@ function assetIdFrom(body: unknown): string {
   return id
 }
 
-async function putPart(url: string, body: Blob): Promise<string> {
+async function putSignedPart(url: string, body: Blob): Promise<string> {
   const response = await fetch(url, { method: "PUT", body })
   const etag = response.headers.get("ETag")
   if (!response.ok || etag === null || etag === "") {
     throw new FilesError(
       "UPLOAD_PART_MISSING",
-      "MinIO did not accept the upload part. The browser must be able to reach the MinIO endpoint and read the ETag header.",
+      "The signed upload URL did not accept the part. The browser must be able to reach it and read the ETag header.",
     )
   }
   return etag
+}
+
+async function putApiPart(sessionId: string, part: number, body: Blob): Promise<string> {
+  const result = await filesFetch(
+    `/sessions/${encodeURIComponent(sessionId)}/parts/${part}`,
+    { method: "PUT", body },
+  )
+  if (!isRecord(result) || typeof result.etag !== "string" || result.etag === "") {
+    throw new FilesError("UPLOAD_PART_MISSING", "The upload part did not return an ETag.")
+  }
+  return result.etag
 }
 
 export async function uploadImage(file: File): Promise<string> {
@@ -108,16 +119,23 @@ export async function uploadImage(file: File): Promise<string> {
       visibility: "public",
     }),
   })) as SessionResponse
+  if (
+    created.id === "" ||
+    !Number.isInteger(created.partCount) ||
+    created.partCount < 1 ||
+    !Number.isInteger(created.partSize) ||
+    created.partSize < 1
+  ) {
+    throw new FilesError("INVALID_CONFIG", "The upload session response was incomplete.")
+  }
   const parts: { partNumber: number; etag: string }[] = []
   for (let part = 1; part <= created.partCount; part += 1) {
-    const url = created.partUrls[String(part)]
-    if (!url)
-      throw new FilesError("UPLOAD_PART_MISSING", "The upload session has no part URL.")
     const start = (part - 1) * created.partSize
-    const etag = await putPart(
-      url,
-      file.slice(start, Math.min(start + created.partSize, file.size)),
-    )
+    const slice = file.slice(start, Math.min(start + created.partSize, file.size))
+    const signed = created.partUrls?.[String(part)]
+    const etag = signed
+      ? await putSignedPart(signed, slice)
+      : await putApiPart(created.id, part, slice)
     parts.push({ partNumber: part, etag })
   }
   const completed = await filesFetch(
