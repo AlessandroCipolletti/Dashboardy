@@ -21,7 +21,7 @@ import {
 
 const HOLD_MS = 350
 const PRESS_DRAG_MS = 200
-const LAYOUT_GAP_MS = 520
+const LAYOUT_GAP_MS = 90
 const HANDLE_STILL_MS = 500
 const PLUS_STILL_MS = 2000
 const MOVE_CANCEL_PX = 10

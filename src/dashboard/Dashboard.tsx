@@ -40,7 +40,9 @@ import { VideoWidget } from "../widgets/video/VideoWidget"
 import { VideoSettingsForm } from "../widgets/video/VideoSettingsForm"
 import { videoSettings, type VideoSettings } from "../widgets/video/settings"
 
-const EXIT_FADE_MS = 300
+const EXIT_FADE_MS = 160
+const LAYOUT_MOVE_MS = 300
+const LAYOUT_MOVE_EASING = "cubic-bezier(0.22, 0.9, 0.28, 1)"
 
 type ExitSnapshot = {
   id: string
@@ -321,6 +323,7 @@ export function Dashboard() {
       previousMetrics.current.width !== metrics.width
     previousMetrics.current = metrics
     const seen = new Set<string>()
+    const canvasRect = canvas.getBoundingClientRect()
     canvas.querySelectorAll<HTMLElement>("[data-widget-id]").forEach((node) => {
       const id = node.dataset.widgetId
       if (!id) return
@@ -346,10 +349,20 @@ export function Dashboard() {
           previousCell.w !== cell.w ||
           previousCell.h !== cell.h)
       const followPointer = drag?.id === id
-      if (followPointer || cellChanged) {
-        node.getAnimations().forEach((animation) => animation.cancel())
+      const running = node.getAnimations()
+      let from = previousBoxes.current.get(id)
+      if (cellChanged && !followPointer && running.length > 0) {
+        const rect = node.getBoundingClientRect()
+        from = {
+          left: rect.left - canvasRect.left,
+          top: rect.top - canvasRect.top,
+          width: rect.width,
+          height: rect.height,
+        }
       }
-      const previous = previousBoxes.current.get(id)
+      if (followPointer || cellChanged) {
+        running.forEach((animation) => animation.cancel())
+      }
       const next = {
         left: node.offsetLeft,
         top: node.offsetTop,
@@ -357,24 +370,24 @@ export function Dashboard() {
         height: node.offsetHeight,
       }
       const pixelsChanged =
-        !!previous &&
-        (Math.abs(previous.left - next.left) > 0.5 ||
-          Math.abs(previous.top - next.top) > 0.5 ||
-          Math.abs(previous.width - next.width) > 0.5 ||
-          Math.abs(previous.height - next.height) > 0.5)
+        !!from &&
+        (Math.abs(from.left - next.left) > 0.5 ||
+          Math.abs(from.top - next.top) > 0.5 ||
+          Math.abs(from.width - next.width) > 0.5 ||
+          Math.abs(from.height - next.height) > 0.5)
       const screenScaleOnly = metricsChanged && !cellChanged
       if (followPointer) {
         node.style.zIndex = ""
-      } else if (previous && cellChanged && pixelsChanged && !screenScaleOnly) {
-        const dx = previous.left - next.left
-        const dy = previous.top - next.top
+      } else if (from && cellChanged && pixelsChanged && !screenScaleOnly) {
+        const dx = from.left - next.left
+        const dy = from.top - next.top
         node.style.zIndex = "3"
         const animation = node.animate(
           [
             {
               transform: `translate(${dx}px, ${dy}px)`,
-              width: `${previous.width}px`,
-              height: `${previous.height}px`,
+              width: `${from.width}px`,
+              height: `${from.height}px`,
             },
             {
               transform: "translate(0, 0)",
@@ -382,7 +395,7 @@ export function Dashboard() {
               height: `${next.height}px`,
             },
           ],
-          { duration: 480, easing: "cubic-bezier(0.4, 0, 0.15, 1)" },
+          { duration: LAYOUT_MOVE_MS, easing: LAYOUT_MOVE_EASING },
         )
         const clearLayer = () => {
           if (node.getAnimations().length === 0) node.style.zIndex = ""

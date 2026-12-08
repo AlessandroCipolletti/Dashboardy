@@ -107,11 +107,11 @@ button {
     inset 0 0 14px rgb(0 0 0 / 0.3%);
   opacity: 1;
   transition:
-    left 480ms cubic-bezier(0.4, 0, 0.15, 1),
-    top 480ms cubic-bezier(0.4, 0, 0.15, 1),
-    width 480ms cubic-bezier(0.4, 0, 0.15, 1),
-    height 480ms cubic-bezier(0.4, 0, 0.15, 1),
-    opacity 250ms ease;
+    left 300ms cubic-bezier(0.22, 0.9, 0.28, 1),
+    top 300ms cubic-bezier(0.22, 0.9, 0.28, 1),
+    width 300ms cubic-bezier(0.22, 0.9, 0.28, 1),
+    height 300ms cubic-bezier(0.22, 0.9, 0.28, 1),
+    opacity 140ms ease;
 }
 
 .slot-ghost.is-fading {
@@ -133,26 +133,21 @@ button {
   padding: var(--widget-pad);
   background: #e8e8e8;
   box-shadow:
-    0 1px 1px rgb(0 0 0 / 4.5%),
-    0 1px 2px rgb(0 0 0 / 4%),
-    0 3px 5px rgb(0 0 0 / 4.5%),
-    0 6px 10px rgb(0 0 0 / 4.5%),
-    0 10px 16px rgb(0 0 0 / 4%);
+    0 1px 1px rgb(0 0 0 / 3%),
+    0 2px 4px rgb(0 0 0 / 3.5%);
   transition:
-    translate 200ms ease,
-    scale 200ms ease,
-    box-shadow 300ms ease,
-    opacity 250ms ease;
+    translate 110ms ease,
+    scale 110ms ease,
+    box-shadow 160ms ease,
+    opacity 140ms ease;
 }
 
 .widget.is-selected {
   z-index: 3;
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 16%),
-    0 6px 12px rgb(0 0 0 / 14%),
-    0 12px 20px rgb(0 0 0 / 12%),
-    0 20px 32px rgb(0 0 0 / 9%),
-    0 28px 44px rgb(0 0 0 / 7%);
+    0 1px 2px rgb(0 0 0 / 8%),
+    0 4px 10px rgb(0 0 0 / 7%),
+    0 10px 18px rgb(0 0 0 / 5%);
 }
 
 .widget.is-dragging {
@@ -161,10 +156,8 @@ button {
   translate: 0 -8px;
   scale: 1.035;
   box-shadow:
-    0 2px 3px rgb(0 0 0 / 5%),
-    0 6px 8px rgb(0 0 0 / 6%),
-    0 12px 16px rgb(0 0 0 / 8%),
-    0 18px 28px rgb(0 0 0 / 9%);
+    0 2px 4px rgb(0 0 0 / 5%),
+    0 8px 16px rgb(0 0 0 / 6%);
 }
 
 .widget.is-resizing {
@@ -174,7 +167,7 @@ button {
 .widget.is-leaving {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 300ms ease;
+  transition: opacity 160ms ease;
 }
 
 .belly {
@@ -188,7 +181,7 @@ button {
   border-radius: max(6px, calc(var(--radius) - 10px));
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
   cursor: grab;
-  transition: opacity 250ms ease;
+  transition: opacity 140ms ease;
 }
 
 .widget.is-dragging .belly,
@@ -221,7 +214,7 @@ button {
   background: transparent;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 300ms ease;
+  transition: opacity 160ms ease;
 }
 
 .widget.is-chrome .handle,

@@ -205,7 +205,7 @@ function occupants(widgets: Widget[], screen: Screen): Occupant[] {
   })
 }
 
-const MAGNET = 0.62
+const MAGNET = 0.52
 
 export function settleSlot(
   current: { x: number; y: number },
