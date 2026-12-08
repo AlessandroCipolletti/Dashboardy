@@ -25,23 +25,41 @@ export function baseColumnsForWidth(width: number): number {
   return 22
 }
 
+export const DEFAULT_GAP = 12
+
+/**
+ * Gap and the thick cell frame shrink with zoom-out only.
+ * Default zoom keeps the full size; double columns halves it; zoom-in never grows it.
+ */
+export function chromeScale(columns: number, baseColumns: number): number {
+  if (!(columns > 0) || !(baseColumns > 0)) return 1
+  return Math.min(1, Math.max(0.5, baseColumns / columns))
+}
+
 export function computeGrid(viewportWidth: number, columns?: number): GridMetrics {
   const width = Math.max(280, Math.floor(viewportWidth))
   const padding = width < 768 ? 12 : 24
-  const gap = 12
-  const resolved =
-    columns !== undefined && columns > 0
-      ? Math.floor(columns)
-      : baseColumnsForWidth(width)
+  const base = baseColumnsForWidth(width)
+  const resolved = columns !== undefined && columns > 0 ? Math.floor(columns) : base
+  const gap = DEFAULT_GAP * chromeScale(resolved, base)
   const available = width - padding * 2
   const cell = (available - gap * (resolved - 1)) / resolved
   const radius = Math.max(10, Math.round(cell * 0.14))
   return { padding, gap, columns: resolved, cell, radius, width }
 }
 
-/** Same grid, with every cell sharing one size. Radius follows the cell. */
-export function withCell(metrics: GridMetrics, cell: number): GridMetrics {
-  return { ...metrics, cell, radius: Math.max(10, Math.round(cell * 0.14)) }
+/** Same column count, with a shared live cell size and gap while zooming. */
+export function withVisualChrome(
+  metrics: GridMetrics,
+  cell: number,
+  gap: number,
+): GridMetrics {
+  return {
+    ...metrics,
+    cell,
+    gap,
+    radius: Math.max(10, Math.round(cell * 0.14)),
+  }
 }
 
 function spanPixels(metrics: GridMetrics, span: number): number {
