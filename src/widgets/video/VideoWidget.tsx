@@ -29,12 +29,25 @@ function PlayMark() {
   )
 }
 
-function FileVideo({ url }: { url: string }) {
+function FileVideo({ url, paused }: { url: string; paused: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const resumeRef = useRef(false)
   const [playingUrl, setPlayingUrl] = useState<string | null>(null)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const playing = playingUrl === url
   const failed = failedUrl === url
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    if (paused) {
+      resumeRef.current = !video.paused
+      video.pause()
+      return
+    }
+    if (!resumeRef.current) return
+    resumeRef.current = false
+    void video.play().catch(() => undefined)
+  }, [paused])
   const toggle = () => {
     const video = videoRef.current
     if (!video || failed) return
@@ -75,11 +88,24 @@ function FileVideo({ url }: { url: string }) {
   )
 }
 
-function YouTubeVideo({ videoId }: { videoId: string }) {
+function YouTubeVideo({ videoId, paused }: { videoId: string; paused: boolean }) {
   const mountRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<ReturnType<typeof createYouTubePlayer> | null>(null)
+  const resumeRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    if (paused) {
+      resumeRef.current = player.getPlayerState() === 1
+      player.pauseVideo()
+      return
+    }
+    if (!resumeRef.current) return
+    resumeRef.current = false
+    player.playVideo()
+  }, [paused])
   const toggle = () => {
     const player = playerRef.current
     if (!player || failed) return
@@ -145,9 +171,9 @@ function YouTubeVideo({ videoId }: { videoId: string }) {
   )
 }
 
-export function VideoWidget({ url }: { url: string }) {
+export function VideoWidget({ url, paused = false }: { url: string; paused?: boolean }) {
   const videoId = youtubeVideoId(url)
   if (!url) return <div className="video-widget" />
-  if (videoId) return <YouTubeVideo videoId={videoId} />
-  return <FileVideo url={url} />
+  if (videoId) return <YouTubeVideo videoId={videoId} paused={paused} />
+  return <FileVideo url={url} paused={paused} />
 }

@@ -6,7 +6,8 @@ import {
   useState,
   type CSSProperties,
 } from "react"
-import { canvasHeight, cellRect, computeGrid } from "../grid/metrics"
+import { baseColumnsForWidth, canvasHeight, cellRect, computeGrid } from "../grid/metrics"
+import { useVisualGrid } from "./useVisualGrid"
 import type { Placement } from "../grid/pack"
 import { useDashboardDocument } from "../persistence/useDashboardDocument"
 import {
@@ -37,6 +38,14 @@ import {
   type GallerySettings,
 } from "../widgets/image-gallery/settings"
 import { VideoWidget } from "../widgets/video/VideoWidget"
+import {
+  browserZoomStorage,
+  clampZoomColumns,
+  readZoomOffset,
+  writeZoomOffset,
+  zoomColumnBounds,
+} from "./zoom"
+import type { ZoomFrame } from "./zoom"
 import { VideoSettingsForm } from "../widgets/video/VideoSettingsForm"
 import { videoSettings, type VideoSettings } from "../widgets/video/settings"
 
@@ -121,8 +130,30 @@ function useCanvasOrigin(canvasRef: { current: HTMLDivElement | null }): {
 export function Dashboard() {
   const viewport = useViewport()
   const scrollY = useScrollY()
-  const metrics = useMemo(() => computeGrid(viewport.width), [viewport.width])
   const { document, commit } = useDashboardDocument()
+  const [zoomOffset, setZoomOffset] = useState(() => readZoomOffset(browserZoomStorage()))
+  const zoomOffsetRef = useRef(zoomOffset)
+  const applyZoomRef = useRef<(offset: number) => void>(() => {})
+  const [settingsId, setSettingsId] = useState<string | null>(null)
+  const settingsOpenRef = useRef(false)
+  const baseColumns = baseColumnsForWidth(viewport.width)
+  const zoomFrame = zoomColumnBounds(baseColumns, document.widgets)
+  const zoomFrameRef = useRef<ZoomFrame>(zoomFrame)
+  useLayoutEffect(() => {
+    zoomOffsetRef.current = zoomOffset
+    settingsOpenRef.current = settingsId !== null
+    zoomFrameRef.current = zoomFrame
+    applyZoomRef.current = (offset: number) => {
+      zoomOffsetRef.current = offset
+      writeZoomOffset(offset, browserZoomStorage())
+      setZoomOffset(offset)
+    }
+  }, [settingsId, zoomFrame, zoomOffset])
+  const columns = clampZoomColumns(baseColumns, zoomOffset, zoomFrame)
+  const metrics = useMemo(
+    () => computeGrid(viewport.width, columns),
+    [columns, viewport.width],
+  )
   const canvasRef = useRef<HTMLDivElement>(null)
   const origin = useCanvasOrigin(canvasRef)
   const metricsRef = useRef(metrics)
@@ -139,8 +170,12 @@ export function Dashboard() {
     placementsRef,
     commit,
     openSettingsRef,
+    zoomFrameRef,
+    zoomOffsetRef,
+    applyZoomRef,
+    settingsOpenRef,
   })
-  const [settingsId, setSettingsId] = useState<string | null>(null)
+  const visual = useVisualGrid(metrics, gestures.mode.type === "zoom")
   const [settingsDraft, setSettingsDraft] = useState<
     GallerySettings | VideoSettings | null
   >(null)
@@ -164,7 +199,6 @@ export function Dashboard() {
       item.id === settingsId && (item.type === "image-gallery" || item.type === "video"),
   )
 
-  const columns = metrics.columns
   const screen = useMemo(
     () => screenLimits(metrics, viewport.height),
     [metrics, viewport.height],
@@ -232,7 +266,7 @@ export function Dashboard() {
     return Math.max(max, widget.y + size.h)
   }, 0)
   const rows = Math.max(createdRows(adapted, metrics, viewport.height), occupiedRows)
-  const canvasPixels = canvasHeight(metrics, rows)
+  const canvasPixels = canvasHeight(visual, rows)
   const interacting = gestures.mode.type !== "idle"
   const drag = gestures.mode.type === "drag" ? gestures.mode : null
   const resize = gestures.mode.type === "resize" ? gestures.mode : null
@@ -430,7 +464,7 @@ export function Dashboard() {
     const rect =
       dragging && dragFrame
         ? dragFrame
-        : cellRect(metrics, placement.x, placement.y, placement.w, placement.h)
+        : cellRect(visual, placement.x, placement.y, placement.w, placement.h)
     const shown = displaySize(widget.type, placement.w, placement.h, screen)
     const leftMax = Math.max(1, placement.x + placement.w)
     const rightMax = Math.max(1, columns - placement.x)
@@ -475,7 +509,7 @@ export function Dashboard() {
             : null,
       style: {
         ...rect,
-        borderRadius: metrics.radius,
+        borderRadius: visual.radius,
         zIndex: gestures.handlesFor === widget.id && !dragging ? 3 : undefined,
       },
     })
@@ -500,17 +534,19 @@ export function Dashboard() {
           ? "canvas is-interacting is-dragging"
           : gestures.mode.type === "resize"
             ? "canvas is-interacting is-resizing"
-            : "canvas"
+            : gestures.mode.type === "zoom"
+              ? "canvas is-interacting is-zooming"
+              : "canvas"
       }
       data-columns={columns}
       style={{
         height: canvasPixels,
-        ["--pad" as string]: `${metrics.gap}px`,
-        ["--radius" as string]: `${metrics.radius}px`,
+        ["--pad" as string]: `${visual.gap}px`,
+        ["--radius" as string]: `${visual.radius}px`,
       }}
     >
       <GridGuides
-        metrics={metrics}
+        metrics={visual}
         rows={rows}
         scrollY={scrollY}
         viewportHeight={viewport.height}
@@ -550,7 +586,7 @@ export function Dashboard() {
               index={card.view.settings.index}
               slideshow={card.view.settings.slideshow}
               duration={card.view.settings.duration}
-              paused={fading || settingsId === card.id || card.lifting || card.resizing}
+              paused={fading || settingsId === card.id || interacting}
               onIndex={(index) => {
                 if (fading) return
                 commit((current) => ({
@@ -567,7 +603,7 @@ export function Dashboard() {
             />
           ) : null}
           {card.view?.type === "video" ? (
-            <VideoWidget url={card.view.settings.url} />
+            <VideoWidget url={card.view.settings.url} paused={interacting} />
           ) : null}
         </WidgetCard>
       ))}

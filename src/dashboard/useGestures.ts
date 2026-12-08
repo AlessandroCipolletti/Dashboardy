@@ -5,7 +5,12 @@ import type { Placement } from "../grid/pack"
 import { pixelToCell } from "../grid/metrics"
 import type { GridMetrics } from "../grid/metrics"
 import type { DashboardDocument, Widget } from "../model/document"
-import { canResize, defaultSize, screenLimits } from "../widgets/catalog"
+import {
+  canResize,
+  defaultSize,
+  ownsTouchGestures,
+  screenLimits,
+} from "../widgets/catalog"
 import type { WidgetTypeId } from "../widgets/catalog"
 import { defaultGallerySettings } from "../widgets/image-gallery/settings"
 import { defaultVideoSettings } from "../widgets/video/settings"
@@ -18,6 +23,8 @@ import {
   settleSlot,
   snapPreview,
 } from "./layout"
+import { clampZoomColumns, columnStep, columnsFromPinch, consumeWheel } from "./zoom"
+import type { ZoomFrame } from "./zoom"
 
 const HOLD_MS = 350
 const PRESS_DRAG_MS = 200
@@ -27,6 +34,8 @@ const PLUS_STILL_MS = 2000
 const MOVE_CANCEL_PX = 10
 const STILL_PX = 3
 const SCROLL_EDGE_PX = 64
+const ZOOM_IDLE_MS = 240
+const PINCH_DEAD_PX = 12
 
 type DragMode = {
   type: "drag"
@@ -54,7 +63,16 @@ type ResizeMode = {
   clientY: number
 }
 
-type Mode = { type: "idle" } | DragMode | ResizeMode
+type Mode = { type: "idle" } | { type: "zoom" } | DragMode | ResizeMode
+
+type TouchPoint = { x: number; y: number; target: EventTarget | null }
+
+type Pinch = {
+  startDistance: number
+  startColumns: number
+  armed: boolean
+  ids: [number, number]
+}
 
 type MenuState = {
   cell: { x: number; y: number }
@@ -115,6 +133,10 @@ export function useGestures(input: {
   placementsRef: RefObject<Map<string, Placement>>
   commit: (recipe: (document: DashboardDocument) => DashboardDocument) => void
   openSettingsRef: RefObject<(id: string) => void>
+  zoomFrameRef: RefObject<ZoomFrame>
+  zoomOffsetRef: RefObject<number>
+  applyZoomRef: RefObject<(offset: number) => void>
+  settingsOpenRef: RefObject<boolean>
 }) {
   const {
     canvasRef,
@@ -124,6 +146,10 @@ export function useGestures(input: {
     placementsRef,
     commit,
     openSettingsRef,
+    zoomFrameRef,
+    zoomOffsetRef,
+    applyZoomRef,
+    settingsOpenRef,
   } = input
   const [mode, setMode] = useState<Mode>({ type: "idle" })
   const [handlesFor, setHandlesFor] = useState<string | null>(null)
@@ -153,6 +179,10 @@ export function useGestures(input: {
   const handleTimer = useRef<number | null>(null)
   const plusTimer = useRef<number | null>(null)
   const hoverPoint = useRef({ clientX: -1000, clientY: -1000 })
+  const touchesRef = useRef(new Map<number, TouchPoint>())
+  const pinchRef = useRef<Pinch | null>(null)
+  const wheelAccumRef = useRef(0)
+  const zoomEndTimer = useRef<number | null>(null)
 
   const updateMode = (next: Mode) => {
     modeRef.current = next
@@ -162,6 +192,7 @@ export function useGestures(input: {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    const touches = touchesRef.current
 
     const clearHold = () => {
       if (holdTimer.current !== null) window.clearTimeout(holdTimer.current)
@@ -385,6 +416,13 @@ export function useGestures(input: {
         setMenu(null)
         return
       }
+      if (pinchRef.current) return
+      if (
+        event.pointerType === "touch" &&
+        touchesRef.current.size >= 2 &&
+        sameOwnedWidget(touchesRef.current)
+      )
+        return
       if (modeRef.current.type !== "idle") return
 
       const plus = closest(event.target, "[data-plus]")
@@ -797,7 +835,8 @@ export function useGestures(input: {
         clearHold()
       }
       const active = modeRef.current
-      if (active.type === "idle" || active.pointerId !== event.pointerId) return
+      if (active.type !== "drag" && active.type !== "resize") return
+      if (active.pointerId !== event.pointerId) return
 
       if (commitGesture && active.type === "drag") {
         const distance = Math.hypot(
@@ -868,17 +907,212 @@ export function useGestures(input: {
     const onPointerUp = (event: PointerEvent) => finish(event, true)
     const onPointerCancel = (event: PointerEvent) => finish(event, false)
     const onContextMenu = (event: Event) => event.preventDefault()
+    const widgetIdOf = (target: EventTarget | null): string | null => {
+      return closest(target, "[data-widget-id]")?.dataset.widgetId ?? null
+    }
+
+    const sameOwnedWidget = (points: Map<number, TouchPoint>): boolean => {
+      const ids = [...points.values()].map((point) => widgetIdOf(point.target))
+      const [first, second] = ids
+      if (!first || first !== second) return false
+      const widget = widgetsRef.current.find((item) => item.id === first)
+      return widget ? ownsTouchGestures(widget.type) : false
+    }
+
+    const editableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false
+      if (target.isContentEditable) return true
+      const tag = target.tagName
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+    }
+
+    const zoomBlocked = (): boolean =>
+      modeRef.current.type === "drag" ||
+      modeRef.current.type === "resize" ||
+      settingsOpenRef.current ||
+      menuRef.current !== null
+
+    const scheduleZoomEnd = () => {
+      if (zoomEndTimer.current !== null) window.clearTimeout(zoomEndTimer.current)
+      zoomEndTimer.current = window.setTimeout(() => {
+        zoomEndTimer.current = null
+        if (pinchRef.current?.armed) return
+        wheelAccumRef.current = 0
+        if (modeRef.current.type === "zoom") updateMode({ type: "idle" })
+      }, ZOOM_IDLE_MS)
+    }
+
+    const beginZoom = (): boolean => {
+      if (zoomBlocked()) return false
+      const pending = pendingRef.current
+      if (pending?.kind === "swipe") emitSwipe(pending.id, "end", 0)
+      clearHold()
+      hidePlus()
+      plusRef.current = null
+      setSelected(null)
+      setHandlesFor(null)
+      handlesRef.current = null
+      if (modeRef.current.type !== "zoom") updateMode({ type: "zoom" })
+      return true
+    }
+
+    const stepZoom = (delta: number) => {
+      const frame = zoomFrameRef.current
+      const next = columnStep(zoomOffsetRef.current, frame.base, frame, delta)
+      if (next !== zoomOffsetRef.current) applyZoomRef.current(next)
+    }
+
+    const zoomKeyDelta = (event: KeyboardEvent): number | null => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return null
+      if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") return -1
+      if (event.key === "-" || event.code === "NumpadSubtract") return 1
+      return null
+    }
+
     const onKeyDown = (event: KeyboardEvent) => {
+      const delta = zoomKeyDelta(event)
+      if (delta !== null) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (editableTarget(event.target) || zoomBlocked()) return
+        if (!beginZoom()) return
+        stepZoom(delta)
+        scheduleZoomEnd()
+        return
+      }
       if (event.key !== "Escape" || !menuRef.current) return
       menuRef.current = null
       setMenu(null)
     }
+
+    const wheelPixels = (event: WheelEvent): number => {
+      if (event.deltaMode === 1) return event.deltaY * 16
+      if (event.deltaMode === 2) return event.deltaY * window.innerHeight
+      return event.deltaY
+    }
+
+    const hitTarget = (event: PointerEvent): Element | null => {
+      const underFinger = document.elementFromPoint(event.clientX, event.clientY)
+      if (underFinger instanceof Element) return underFinger
+      return event.target instanceof Element ? event.target : null
+    }
+
+    const onCanvas = (target: EventTarget | null): boolean =>
+      target instanceof Node && canvas.contains(target)
+
     const onWheel = (event: WheelEvent) => {
-      if (modeRef.current.type !== "idle") event.preventDefault()
+      const zoomWheel = event.ctrlKey || event.metaKey
+      if (!zoomWheel) {
+        if (modeRef.current.type !== "idle") event.preventDefault()
+        return
+      }
+      const overCanvas = onCanvas(event.target)
+      if (!overCanvas && modeRef.current.type !== "zoom") return
+      event.preventDefault()
+      if (closest(event.target, ".settings-layer, .add-menu")) return
+      if (zoomBlocked() || !beginZoom()) return
+      const consumed = consumeWheel(wheelAccumRef.current, wheelPixels(event))
+      wheelAccumRef.current = consumed.accum
+      if (consumed.steps !== 0) stepZoom(consumed.steps)
+      scheduleZoomEnd()
+    }
+
+    const pinchPoints = (pinch: Pinch): [TouchPoint, TouchPoint] | null => {
+      const a = touchesRef.current.get(pinch.ids[0])
+      const b = touchesRef.current.get(pinch.ids[1])
+      if (!a || !b) return null
+      return [a, b]
+    }
+
+    const onTouchDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      const target = hitTarget(event)
+      if (!onCanvas(target) || closest(target, ".settings-layer, .add-menu")) return
+      touchesRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+        target,
+      })
+      if (touchesRef.current.size !== 2 || pinchRef.current) return
+      if (zoomBlocked() || sameOwnedWidget(touchesRef.current)) return
+      const pending = pendingRef.current
+      if (pending?.kind === "swipe") emitSwipe(pending.id, "end", 0)
+      clearHold()
+      const ids = [...touchesRef.current.keys()]
+      const first = touchesRef.current.get(ids[0] ?? -1)
+      const second = touchesRef.current.get(ids[1] ?? -1)
+      if (
+        ids.length !== 2 ||
+        !first ||
+        !second ||
+        ids[0] === undefined ||
+        ids[1] === undefined
+      )
+        return
+      const frame = zoomFrameRef.current
+      pinchRef.current = {
+        startDistance: Math.max(Math.hypot(first.x - second.x, first.y - second.y), 1),
+        startColumns: clampZoomColumns(frame.base, zoomOffsetRef.current, frame),
+        armed: false,
+        ids: [ids[0], ids[1]],
+      }
+    }
+
+    const onTouchMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      const point = touchesRef.current.get(event.pointerId)
+      if (point) {
+        point.x = event.clientX
+        point.y = event.clientY
+      }
+      const pinch = pinchRef.current
+      const pair = pinch ? pinchPoints(pinch) : null
+      if (!pinch || !pair) return
+      const [a, b] = pair
+      const distance = Math.hypot(a.x - b.x, a.y - b.y)
+      if (!pinch.armed) {
+        if (Math.abs(distance - pinch.startDistance) < PINCH_DEAD_PX) return
+        if (!beginZoom()) {
+          pinchRef.current = null
+          return
+        }
+        pinch.armed = true
+      }
+      event.preventDefault()
+      const frame = zoomFrameRef.current
+      const columns = columnsFromPinch(
+        pinch.startColumns,
+        pinch.startDistance,
+        distance,
+        frame,
+      )
+      const next = columns - frame.base
+      if (next !== zoomOffsetRef.current) applyZoomRef.current(next)
+    }
+
+    const onTouchEnd = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      touchesRef.current.delete(event.pointerId)
+      const pinch = pinchRef.current
+      if (!pinch) return
+      if (touchesRef.current.has(pinch.ids[0]) && touchesRef.current.has(pinch.ids[1]))
+        return
+      pinchRef.current = null
+      if (pinch.armed) scheduleZoomEnd()
+    }
+
+    const preventCanvasGesture = (event: Event) => {
+      event.preventDefault()
     }
     canvas.addEventListener("pointerdown", onPointerDown)
     canvas.addEventListener("dblclick", onDoubleClick)
     canvas.addEventListener("contextmenu", onContextMenu)
+    canvas.addEventListener("gesturestart", preventCanvasGesture)
+    canvas.addEventListener("gesturechange", preventCanvasGesture)
+    window.addEventListener("pointerdown", onTouchDown, true)
+    window.addEventListener("pointermove", onTouchMove, true)
+    window.addEventListener("pointerup", onTouchEnd, true)
+    window.addEventListener("pointercancel", onTouchEnd, true)
     window.addEventListener("pointermove", onPointerMove, { passive: false })
     window.addEventListener("pointerup", onPointerUp)
     window.addEventListener("pointercancel", onPointerCancel)
@@ -891,16 +1125,36 @@ export function useGestures(input: {
       stopEdgeScroll()
       clearHandleTimer()
       clearPlusTimer()
+      if (zoomEndTimer.current !== null) window.clearTimeout(zoomEndTimer.current)
+      touches.clear()
+      pinchRef.current = null
       canvas.removeEventListener("pointerdown", onPointerDown)
       canvas.removeEventListener("dblclick", onDoubleClick)
       canvas.removeEventListener("contextmenu", onContextMenu)
+      canvas.removeEventListener("gesturestart", preventCanvasGesture)
+      canvas.removeEventListener("gesturechange", preventCanvasGesture)
+      window.removeEventListener("pointerdown", onTouchDown, true)
+      window.removeEventListener("pointermove", onTouchMove, true)
+      window.removeEventListener("pointerup", onTouchEnd, true)
+      window.removeEventListener("pointercancel", onTouchEnd, true)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
       window.removeEventListener("pointercancel", onPointerCancel)
       window.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("wheel", onWheel)
     }
-  }, [authoredRef, canvasRef, metricsRef, openSettingsRef, placementsRef, widgetsRef])
+  }, [
+    applyZoomRef,
+    authoredRef,
+    canvasRef,
+    metricsRef,
+    openSettingsRef,
+    placementsRef,
+    settingsOpenRef,
+    widgetsRef,
+    zoomFrameRef,
+    zoomOffsetRef,
+  ])
 
   const closeMenu = () => setMenu(null)
 

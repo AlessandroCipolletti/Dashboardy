@@ -8,15 +8,15 @@ export type GridMetrics = {
 }
 
 // Even column counts for the CSS widths of current phones and iPads.
-// iPhone Pro Max is 440×956: 4 portrait, 8 landscape.
-// iPad mini is 744×1133: 6 portrait, 8 landscape.
-// A 9.7" iPad is 768 wide in portrait, so it steps up to 8.
-// Wider tablets and desktops keep that proportion, about 16 columns at 1920.
-function columnsForWidth(width: number): number {
-  if (width < 360) return 2
-  if (width < 600) return 4
-  if (width < 768) return 6
-  if (width < 1280) return 8
+// iPhone Pro Max is 440×956: 6 portrait, 10 landscape.
+// iPad mini is 744×1133: 8 portrait, 10 landscape.
+// A 9.7" iPad is 768 wide in portrait, so it stays at 10.
+// Wider desktops keep the previous proportion, about 16 columns at 1920.
+export function baseColumnsForWidth(width: number): number {
+  if (width < 360) return 4
+  if (width < 600) return 6
+  if (width < 768) return 8
+  if (width < 1280) return 10
   if (width < 1500) return 10
   if (width < 1700) return 12
   if (width < 1900) return 14
@@ -25,15 +25,23 @@ function columnsForWidth(width: number): number {
   return 22
 }
 
-export function computeGrid(viewportWidth: number): GridMetrics {
+export function computeGrid(viewportWidth: number, columns?: number): GridMetrics {
   const width = Math.max(280, Math.floor(viewportWidth))
   const padding = width < 768 ? 12 : 24
   const gap = 12
-  const columns = columnsForWidth(width)
+  const resolved =
+    columns !== undefined && columns > 0
+      ? Math.floor(columns)
+      : baseColumnsForWidth(width)
   const available = width - padding * 2
-  const cell = (available - gap * (columns - 1)) / columns
+  const cell = (available - gap * (resolved - 1)) / resolved
   const radius = Math.max(10, Math.round(cell * 0.14))
-  return { padding, gap, columns, cell, radius, width }
+  return { padding, gap, columns: resolved, cell, radius, width }
+}
+
+/** Same grid, with every cell sharing one size. Radius follows the cell. */
+export function withCell(metrics: GridMetrics, cell: number): GridMetrics {
+  return { ...metrics, cell, radius: Math.max(10, Math.round(cell * 0.14)) }
 }
 
 function spanPixels(metrics: GridMetrics, span: number): number {

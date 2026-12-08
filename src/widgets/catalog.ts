@@ -177,6 +177,11 @@ export function isWidgetTypeId(value: string): value is WidgetTypeId {
   return byId.has(value as WidgetTypeId)
 }
 
+/** True when a widget already handles multi-touch, so dashboard pinch stays out. */
+export function ownsTouchGestures(type: WidgetTypeId): boolean {
+  return type === "image-gallery"
+}
+
 export function widgetType(id: WidgetTypeId): WidgetType {
   const type = byId.get(id)
   if (!type) throw new Error(`Unknown widget type: ${id}`)
