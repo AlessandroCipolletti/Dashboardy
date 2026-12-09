@@ -7,6 +7,7 @@ export async function routeRequest(
     dashboards: RequestHandler
     discovery: RequestHandler
     mcp: RequestHandler
+    static: ((request: Request) => Promise<Response | null>) | null
   },
 ): Promise<Response> {
   const pathname = new URL(request.url).pathname
@@ -25,6 +26,10 @@ export async function routeRequest(
     return handlers.discovery(request)
   }
   if (pathname === "/mcp") return handlers.mcp(request)
+  if (handlers.static) {
+    const served = await handlers.static(request)
+    if (served) return served
+  }
   return new Response("Not found", {
     status: 404,
     headers: { "content-type": "text/plain; charset=utf-8" },

@@ -1,0 +1,30 @@
+{
+  "projectName": "Dashboardy",
+  "bucketRegion": "ams",
+  "dataServices": {
+    "postgres": "Postgres",
+    "redis": "Redis"
+  },
+  "buckets": {
+    "assets": "dashboardy-assets"
+  },
+  "compute": [
+    {
+      "name": "web",
+      "dockerfile": "Dockerfile",
+      "startCommand": "pnpm exec filevora migrate && node dist/server/server/index.js",
+      "healthcheckPath": "/api/health",
+      "replicasWarm": 1,
+      "public": true,
+      "role": "web"
+    },
+    {
+      "name": "worker",
+      "dockerfile": "Dockerfile",
+      "startCommand": "pnpm exec filevora worker",
+      "replicasWarm": 1,
+      "public": false,
+      "role": "worker"
+    }
+  ]
+}

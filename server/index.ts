@@ -14,6 +14,7 @@ import { createDashboardFiles, createDashboardFilesHandler } from "./files.js"
 import { createMcpHandler } from "./mcp.js"
 import { clientAddress, createCreateRateLimiter } from "./rate-limit.js"
 import { routeRequest } from "./route.js"
+import { createStaticHandler } from "./static.js"
 
 export type RunningApi = {
   port: number
@@ -38,6 +39,7 @@ export async function startApi(options?: {
   const discovery = createDiscoveryHandler(env)
   const files = createDashboardFiles(env)
   const filesHandler = createDashboardFilesHandler(files)
+  const staticFiles = createStaticHandler(env.STATIC_DIR)
   const purgeTimer = setInterval(
     () => {
       void dashboards.purgeExpired(Date.now()).catch(() => undefined)
@@ -56,6 +58,7 @@ export async function startApi(options?: {
           dashboards: dashboardHttp,
           discovery,
           mcp,
+          static: staticFiles,
         }),
       req,
       res,
@@ -65,7 +68,7 @@ export async function startApi(options?: {
     })
   })
   try {
-    const port = await listen(server, options?.port ?? 8080)
+    const port = await listen(server, options?.port ?? (Number(env.PORT) || 8080))
     return {
       port,
       close: () => closeApi(server, dashboards, files, purgeTimer),
@@ -109,7 +112,7 @@ function isDirectRun(): boolean {
 }
 
 if (isDirectRun()) {
-  startApi({ port: 8080 })
+  startApi()
     .then((api) => {
       process.stdout.write(`listening ${api.port}\n`)
       const stop = () => {

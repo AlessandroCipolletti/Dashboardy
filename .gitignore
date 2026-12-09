@@ -3,6 +3,8 @@ dist
 storage
 .files
 .env
+.env.prod
+vendor
 .DS_Store
 *.log
 .pnpm-store

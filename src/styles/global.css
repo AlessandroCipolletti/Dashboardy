@@ -1192,3 +1192,129 @@ button {
     width: 100%;
   }
 }
+
+.landing {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 20px 48px;
+}
+
+.landing-bar,
+.landing-nav,
+.landing-actions,
+.landing-snippet-bar,
+.landing-footer {
+  display: flex;
+  gap: 12px 18px;
+  align-items: center;
+}
+
+.landing-bar {
+  justify-content: space-between;
+  min-height: 56px;
+}
+
+.landing-nav a,
+.landing-footer a {
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.landing-nav a:hover,
+.landing-footer a:hover {
+  text-decoration: underline;
+}
+
+.landing-hero,
+.landing-section {
+  display: grid;
+  gap: 14px;
+  margin-top: 36px;
+}
+
+.landing-hero h1,
+.landing-section h2,
+.landing-snippet h3,
+.landing-cards h3 {
+  margin: 0;
+}
+
+.landing-hero h1 {
+  max-width: 16ch;
+  font-size: clamp(32px, 5vw, 48px);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.landing-kicker {
+  margin: 0;
+  color: #5c5c5c;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.landing-hero p,
+.landing-note,
+.landing-cards p,
+.landing-steps {
+  margin: 0;
+  max-width: 62ch;
+  color: #3a3a3a;
+  line-height: 1.5;
+}
+
+.landing-steps {
+  display: grid;
+  gap: 12px;
+  padding-left: 1.2em;
+}
+
+.landing-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.landing-cards article,
+.landing-snippet {
+  padding: 16px;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 16px;
+  background: #f4f4f4;
+}
+
+.landing-snippet-bar {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.landing-snippet pre {
+  margin: 0;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.landing-footer {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(0 0 0 / 8%);
+}
+
+@media (max-width: 720px) {
+  .landing-bar,
+  .landing-nav,
+  .landing-actions,
+  .landing-snippet-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .landing-cards {
+    grid-template-columns: 1fr;
+  }
+}

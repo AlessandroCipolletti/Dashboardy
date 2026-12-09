@@ -4,7 +4,7 @@ import { App } from "./App"
 import "./styles/global.css"
 
 const root = document.getElementById("root")
-if (!root) throw new Error("Elemento root mancante")
+if (!root) throw new Error("Missing root element")
 
 createRoot(root).render(
   <StrictMode>

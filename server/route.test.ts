@@ -15,6 +15,7 @@ function handlers(calls: string[]) {
     dashboards: handler("dashboards", calls),
     discovery: handler("discovery", calls),
     mcp: handler("mcp", calls),
+    static: null,
   }
 }
 
@@ -74,5 +75,18 @@ describe("routeRequest", () => {
     )
     assert.equal(layout.status, 404)
     assert.deepEqual(calls, [])
+  })
+
+  it("sends the site paths to the static handler", async () => {
+    const calls: string[] = []
+    const response = await routeRequest(new Request("http://127.0.0.1/app/d/abc"), {
+      ...handlers(calls),
+      static: (request) => {
+        calls.push(`static ${new URL(request.url).pathname}`)
+        return Promise.resolve(new Response("page"))
+      },
+    })
+    assert.equal(await response.text(), "page")
+    assert.deepEqual(calls, ["static /app/d/abc"])
   })
 })
