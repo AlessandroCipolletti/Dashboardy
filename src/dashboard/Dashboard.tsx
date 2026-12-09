@@ -37,6 +37,9 @@ import {
   gallerySlideUrl,
   type GallerySettings,
 } from "../widgets/image-gallery/settings"
+import { TextWidget } from "../widgets/text/TextWidget"
+import { TextSettingsForm } from "../widgets/text/TextSettingsForm"
+import { textSettings, type TextSettings } from "../widgets/text/settings"
 import { VideoWidget } from "../widgets/video/VideoWidget"
 import {
   browserZoomStorage,
@@ -71,6 +74,7 @@ type ExitSnapshot = {
   view:
     | { type: "image-gallery"; settings: GallerySettings }
     | { type: "video"; settings: VideoSettings }
+    | { type: "text"; settings: TextSettings }
     | null
   style: CSSProperties
 }
@@ -177,7 +181,7 @@ export function Dashboard() {
   })
   const visual = useVisualGrid(metrics, gestures.mode.type === "zoom")
   const [settingsDraft, setSettingsDraft] = useState<
-    GallerySettings | VideoSettings | null
+    GallerySettings | VideoSettings | TextSettings | null
   >(null)
   useLayoutEffect(() => {
     openSettingsRef.current = (id: string) => {
@@ -191,12 +195,18 @@ export function Dashboard() {
       if (widget.type === "video") {
         setSettingsId(id)
         setSettingsDraft(videoSettings(widget.settings))
+        return
+      }
+      if (widget.type === "text") {
+        setSettingsId(id)
+        setSettingsDraft(textSettings(widget.settings))
       }
     }
   }, [document.widgets])
   const settingsWidget = document.widgets.find(
     (item) =>
-      item.id === settingsId && (item.type === "image-gallery" || item.type === "video"),
+      item.id === settingsId &&
+      (item.type === "image-gallery" || item.type === "video" || item.type === "text"),
   )
 
   const screen = useMemo(
@@ -506,7 +516,9 @@ export function Dashboard() {
           ? { type: "image-gallery", settings: gallerySettings(widget.settings) }
           : widget.type === "video"
             ? { type: "video", settings: videoSettings(widget.settings) }
-            : null,
+            : widget.type === "text"
+              ? { type: "text", settings: textSettings(widget.settings) }
+              : null,
       style: {
         ...rect,
         borderRadius: visual.radius,
@@ -580,9 +592,7 @@ export function Dashboard() {
           {card.view?.type === "image-gallery" ? (
             <ImageGallery
               id={card.id}
-              urls={card.view.settings.slides.map((slide) =>
-                gallerySlideUrl(slide.assetId),
-              )}
+              urls={card.view.settings.slides.map((slide) => gallerySlideUrl(slide))}
               index={card.view.settings.index}
               slideshow={card.view.settings.slideshow}
               duration={card.view.settings.duration}
@@ -605,6 +615,9 @@ export function Dashboard() {
           {card.view?.type === "video" ? (
             <VideoWidget url={card.view.settings.url} paused={interacting} />
           ) : null}
+          {card.view?.type === "text" ? (
+            <TextWidget text={card.view.settings.text} />
+          ) : null}
         </WidgetCard>
       ))}
       {gestures.menu ? (
@@ -626,7 +639,9 @@ export function Dashboard() {
             const saved =
               settingsWidget.type === "image-gallery"
                 ? gallerySettings(settingsDraft)
-                : videoSettings(settingsDraft)
+                : settingsWidget.type === "video"
+                  ? videoSettings(settingsDraft)
+                  : textSettings(settingsDraft)
             setSettingsId(null)
             setSettingsDraft(null)
             commit((current) => ({
@@ -651,6 +666,13 @@ export function Dashboard() {
               key={settingsId}
               initial={settingsDraft.url}
               onChange={(url) => setSettingsDraft({ url })}
+            />
+          ) : null}
+          {settingsWidget.type === "text" && "text" in settingsDraft ? (
+            <TextSettingsForm
+              key={settingsId}
+              initial={settingsDraft}
+              onChange={setSettingsDraft}
             />
           ) : null}
         </WidgetSettingsDialog>

@@ -84,6 +84,7 @@ function useGalleryImages(urls: string[], index: number) {
       }
       const image = new Image()
       image.decoding = "async"
+      image.referrerPolicy = "no-referrer"
       image.onload = () => finish(image.naturalWidth > 0)
       image.onerror = () => finish(false)
       if ("fetchPriority" in image) image.fetchPriority = "low"
@@ -248,9 +249,11 @@ export function ImageGallery({
   const currentUrl = urls[index]
   const neighbor = pane.dir === 0 ? undefined : urls[wrap(index + pane.dir, count)]
   const dotsOn = following || pane.dir !== 0
+  const allFailed = count > 0 && urls.every((url) => failed.has(url))
 
   return (
     <div ref={rootRef} className="gallery" data-gallery={id} data-slides={count}>
+      {allFailed ? <div className="gallery-fallback" /> : null}
       <div
         className={pane.animate ? "gallery-stage" : "gallery-stage is-instant"}
         style={{ transform: `translateX(${pane.offset * 100}%)` }}
@@ -266,6 +269,7 @@ export function ImageGallery({
             src={currentUrl}
             alt=""
             draggable={false}
+            referrerPolicy="no-referrer"
             onLoad={() => remember(currentUrl, true)}
             onError={() => remember(currentUrl, false)}
           />
@@ -276,6 +280,7 @@ export function ImageGallery({
             src={neighbor}
             alt=""
             draggable={false}
+            referrerPolicy="no-referrer"
             style={{ transform: `translateX(${pane.dir * 100}%)` }}
             onLoad={() => remember(neighbor, true)}
             onError={() => remember(neighbor, false)}

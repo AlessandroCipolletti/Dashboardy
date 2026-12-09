@@ -13,6 +13,7 @@ import {
 } from "../widgets/catalog"
 import type { WidgetTypeId } from "../widgets/catalog"
 import { defaultGallerySettings } from "../widgets/image-gallery/settings"
+import { defaultTextSettings } from "../widgets/text/settings"
 import { defaultVideoSettings } from "../widgets/video/settings"
 import {
   createdRows,
@@ -1176,7 +1177,9 @@ export function useGestures(input: {
           ? { settings: defaultGallerySettings() }
           : type === "video"
             ? { settings: defaultVideoSettings() }
-            : {}),
+            : type === "text"
+              ? { settings: defaultTextSettings() }
+              : {}),
       }
       const adapted = widgetsRef.current
       const edited = placeNew(adapted, widget, screen)

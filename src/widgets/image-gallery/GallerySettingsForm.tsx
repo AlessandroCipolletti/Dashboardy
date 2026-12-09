@@ -8,7 +8,9 @@ import {
   type SearchHit,
 } from "../../files/client"
 import {
+  galleryAssetUrl,
   gallerySettings,
+  gallerySlideKey,
   gallerySlideUrl,
   type GalleryDuration,
   type GallerySettings,
@@ -74,7 +76,8 @@ export function GallerySettingsForm({
   }
 
   const addSlide = (assetId: string) => {
-    if (slidesRef.current.some((slide) => slide.assetId === assetId)) return
+    const key = gallerySlideKey({ assetId })
+    if (slidesRef.current.some((slide) => gallerySlideKey(slide) === key)) return
     publish([...slidesRef.current, { assetId }])
   }
 
@@ -205,56 +208,62 @@ export function GallerySettingsForm({
           </ul>
         ) : null}
         <div className="url-list" ref={listRef}>
-          {slides.map((slide, index) => (
-            <div
-              className={lifted === index ? "url-row is-lifted" : "url-row"}
-              data-slide-index={index}
-              key={slide.assetId}
-            >
-              <button
-                type="button"
-                className="url-grip"
-                aria-label={`Reorder image ${index + 1}`}
-                onPointerDown={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                  dragRef.current = {
-                    pointerId: event.pointerId,
-                    index,
-                    lastY: event.clientY,
+          {slides.map((slide, index) => {
+            const key = gallerySlideKey(slide)
+            const label = "url" in slide ? slide.url : slide.assetId
+            return (
+              <div
+                className={lifted === index ? "url-row is-lifted" : "url-row"}
+                data-slide-index={index}
+                key={`${key}:${index}`}
+              >
+                <button
+                  type="button"
+                  className="url-grip"
+                  aria-label={`Reorder image ${index + 1}`}
+                  onPointerDown={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    dragRef.current = {
+                      pointerId: event.pointerId,
+                      index,
+                      lastY: event.clientY,
+                    }
+                    setLifted(index)
+                  }}
+                  onPointerMove={onGripMove}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                >
+                  <svg viewBox="0 0 12 16" aria-hidden="true">
+                    <circle cx="3.5" cy="3" r="1.15" />
+                    <circle cx="8.5" cy="3" r="1.15" />
+                    <circle cx="3.5" cy="8" r="1.15" />
+                    <circle cx="8.5" cy="8" r="1.15" />
+                    <circle cx="3.5" cy="13" r="1.15" />
+                    <circle cx="8.5" cy="13" r="1.15" />
+                  </svg>
+                </button>
+                <img src={gallerySlideUrl(slide)} alt="" referrerPolicy="no-referrer" />
+                <span className="slide-id" title={label}>
+                  {label}
+                </span>
+                <button
+                  type="button"
+                  className="slide-remove"
+                  aria-label={`Remove image ${index + 1}`}
+                  onClick={() =>
+                    publish(
+                      slidesRef.current.filter((_, itemIndex) => itemIndex !== index),
+                    )
                   }
-                  setLifted(index)
-                }}
-                onPointerMove={onGripMove}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-              >
-                <svg viewBox="0 0 12 16" aria-hidden="true">
-                  <circle cx="3.5" cy="3" r="1.15" />
-                  <circle cx="8.5" cy="3" r="1.15" />
-                  <circle cx="3.5" cy="8" r="1.15" />
-                  <circle cx="8.5" cy="8" r="1.15" />
-                  <circle cx="3.5" cy="13" r="1.15" />
-                  <circle cx="8.5" cy="13" r="1.15" />
-                </svg>
-              </button>
-              <img src={gallerySlideUrl(slide.assetId)} alt="" />
-              <span className="slide-id">{slide.assetId}</span>
-              <button
-                type="button"
-                className="slide-remove"
-                aria-label={`Remove image ${index + 1}`}
-                onClick={() =>
-                  publish(
-                    slidesRef.current.filter((item) => item.assetId !== slide.assetId),
-                  )
-                }
-              >
-                Remove
-              </button>
-            </div>
-          ))}
+                >
+                  Remove
+                </button>
+              </div>
+            )
+          })}
         </div>
       </section>
       <section className="settings-section">
@@ -298,7 +307,7 @@ export function GallerySettingsForm({
           <ul className="gallery-hits">
             {hits.map((hit) => (
               <li key={hit.assetId}>
-                <img src={gallerySlideUrl(hit.assetId)} alt="" />
+                <img src={galleryAssetUrl(hit.assetId)} alt="" />
                 <span>{hit.score.toFixed(2)}</span>
                 <button type="button" onClick={() => addSlide(hit.assetId)}>
                   Add

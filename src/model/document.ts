@@ -1,25 +1,8 @@
-import { isWidgetTypeId, type WidgetTypeId } from "../widgets/catalog"
-import {
-  isGallerySettings,
-  type GallerySettings,
-} from "../widgets/image-gallery/settings"
-import { isVideoSettings, type VideoSettings } from "../widgets/video/settings"
+import type { DashboardDocument, Widget } from "../../shared/document.js"
+import type { WidgetTypeId } from "../../shared/widgets.js"
 
-export type Widget = {
-  id: string
-  type: WidgetTypeId
-  w: number
-  h: number
-  x: number
-  y: number
-  settings?: GallerySettings | VideoSettings
-}
-
-export type DashboardDocument = {
-  version: 1
-  updatedAt: number
-  widgets: Widget[]
-}
+export type { DashboardDocument, Widget } from "../../shared/document.js"
+export { isDocument } from "../../shared/document.js"
 
 export const demoRevision = 2
 
@@ -75,43 +58,4 @@ export function seedDocument(): DashboardDocument {
     demoWidget("demo-compact-j", "compact", 2, 1, 4, 17),
   ]
   return { version: 1, updatedAt: Date.now(), widgets }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
-}
-
-export function isDocument(value: unknown): value is DashboardDocument {
-  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.widgets))
-    return false
-  if (typeof value.updatedAt !== "number") return false
-  return value.widgets.every((widget: unknown) => {
-    if (!isRecord(widget)) return false
-    return (
-      typeof widget.id === "string" &&
-      widget.id.length > 0 &&
-      widget.id.length <= 64 &&
-      typeof widget.type === "string" &&
-      isWidgetTypeId(widget.type) &&
-      typeof widget.w === "number" &&
-      typeof widget.h === "number" &&
-      typeof widget.x === "number" &&
-      typeof widget.y === "number" &&
-      Number.isInteger(widget.w) &&
-      Number.isInteger(widget.h) &&
-      Number.isInteger(widget.x) &&
-      Number.isInteger(widget.y) &&
-      widget.w >= 1 &&
-      widget.h >= 1 &&
-      widget.w <= 80 &&
-      widget.h <= 80 &&
-      widget.x >= -1 &&
-      widget.y >= -1 &&
-      widget.x <= 400 &&
-      widget.y <= 400 &&
-      (widget.settings === undefined ||
-        (widget.type === "image-gallery" && isGallerySettings(widget.settings)) ||
-        (widget.type === "video" && isVideoSettings(widget.settings)))
-    )
-  })
 }
