@@ -30,22 +30,22 @@ pnpm dev
 
 `pnpm dev` is `docker compose up --build`. Open `http://127.0.0.1:5173`.
 
-| Port             | What it is                                                   |
-| ---------------- | ------------------------------------------------------------ |
-| `127.0.0.1:5173` | Vite. It proxies `/api` to the Node API.                     |
-| `127.0.0.1:8080` | Node API. Layouts are `/api/layout`. Files are `/api/files`. |
-| `127.0.0.1:9000` | MinIO S3. `FILES_S3_ENDPOINT` is `http://localhost:9000`.    |
-| `127.0.0.1:9001` | MinIO console                                                |
+| Port             | What it is                                                             |
+| ---------------- | ---------------------------------------------------------------------- |
+| `127.0.0.1:5173` | Vite. It proxies `/api` to the Node API.                               |
+| `127.0.0.1:8080` | Node API. Dashboards are `/api/v1/dashboards`. Files are `/api/files`. |
+| `127.0.0.1:9000` | MinIO S3. `FILES_S3_ENDPOINT` is `http://localhost:9000`.              |
+| `127.0.0.1:9001` | MinIO console                                                          |
 
 The browser sends each image part to the API. Filevora writes the bytes to MinIO. The API and the worker call S3 at `http://localhost:9000`, and those containers forward their own `127.0.0.1:9000` to the MinIO service. When a session also returns a signed part URL, the browser uploads to that URL instead. Signed URLs use the same `localhost:9000` address, so port 9000 on the host has to be free before `pnpm dev`.
 
 `pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
 
-Dashboardy owns one PostgreSQL database. Layouts live in the `layouts` table. Filevora uses that same database (`DATABASE_URL` and `FILEVORA_DATABASE_URL`), Redis (`REDIS_URL`), and S3/MinIO for object bytes. Asset metadata lives in `filevora_*` tables. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
+Dashboardy owns one PostgreSQL database. Dashboards live in the `dashboards` table. Filevora uses that same database (`DATABASE_URL` and `FILEVORA_DATABASE_URL`), Redis (`REDIS_URL`), and S3/MinIO for object bytes. Asset metadata lives in `filevora_*` tables. The gallery stores a Filevora asset id and shows `/api/files/public/{assetId}/optimized`.
 
 The server decides whether an image gets a description: `FILEVORA_DESCRIBE_ASSETS=true` asks for one on every new asset, and the worker creates and saves it with the Gemini key. The browser never requests it. The progress feed reports processing first and then the description, and the settings form shows "describing" until the description is done. The image is usable as soon as processing ends, and a failed description does not remove it. After you change `.env`, run `docker compose up -d` so the containers pick up the new values. `docker compose restart` does not reload it.
 
-A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`. The API creates the `layouts` table on the first layout request.
+A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`. The API creates the `dashboards` table on the first dashboard request.
 
 The API listens on port 8080 inside the stack. `pnpm build:server` writes the same process to `dist/server/index.js`, started with `node dist/server/index.js`. The dev stack runs it through `tsx` so the TypeScript sources stay live.
 

@@ -9,7 +9,7 @@ import {
 import { baseColumnsForWidth, canvasHeight, cellRect, computeGrid } from "../grid/metrics"
 import { useVisualGrid } from "./useVisualGrid"
 import type { Placement } from "../grid/pack"
-import { useDashboardDocument } from "../persistence/useDashboardDocument"
+import type { DashboardDocument } from "../model/document"
 import {
   canResize,
   displaySize,
@@ -131,10 +131,18 @@ function useCanvasOrigin(canvasRef: { current: HTMLDivElement | null }): {
   return origin
 }
 
-export function Dashboard() {
+export function Dashboard({
+  document,
+  commit,
+  readOnly,
+}: {
+  document: DashboardDocument
+  commit: (recipe: (current: DashboardDocument) => DashboardDocument) => void
+  readOnly: boolean
+}) {
   const viewport = useViewport()
   const scrollY = useScrollY()
-  const { document, commit } = useDashboardDocument()
+  const [galleryIndex, setGalleryIndex] = useState<Record<string, number>>({})
   const [zoomOffset, setZoomOffset] = useState(() => readZoomOffset(browserZoomStorage()))
   const zoomOffsetRef = useRef(zoomOffset)
   const applyZoomRef = useRef<(offset: number) => void>(() => {})
@@ -173,6 +181,7 @@ export function Dashboard() {
     authoredRef,
     placementsRef,
     commit,
+    readOnly,
     openSettingsRef,
     zoomFrameRef,
     zoomOffsetRef,
@@ -185,6 +194,7 @@ export function Dashboard() {
   >(null)
   useLayoutEffect(() => {
     openSettingsRef.current = (id: string) => {
+      if (readOnly) return
       const widget = document.widgets.find((item) => item.id === id)
       if (!widget) return
       if (widget.type === "image-gallery") {
@@ -202,7 +212,7 @@ export function Dashboard() {
         setSettingsDraft(textSettings(widget.settings))
       }
     }
-  }, [document.widgets])
+  }, [document.widgets, readOnly])
   const settingsWidget = document.widgets.find(
     (item) =>
       item.id === settingsId &&
@@ -217,12 +227,13 @@ export function Dashboard() {
   const adapted = adaptLayout(authored, screen)
 
   useEffect(() => {
+    if (readOnly) return
     if (authored === document.widgets) return
     commit((current) => ({
       ...current,
       widgets: ensurePositions(current.widgets, screen),
     }))
-  }, [authored, commit, document.widgets, screen])
+  }, [authored, commit, document.widgets, readOnly, screen])
   const localPoint = (clientX: number, clientY: number) => ({
     x: clientX - origin.left,
     y: clientY - origin.top,
@@ -541,15 +552,19 @@ export function Dashboard() {
   return (
     <main
       ref={canvasRef}
-      className={
+      className={[
+        "canvas",
+        readOnly ? "is-readonly" : "",
         gestures.mode.type === "drag"
-          ? "canvas is-interacting is-dragging"
+          ? "is-interacting is-dragging"
           : gestures.mode.type === "resize"
-            ? "canvas is-interacting is-resizing"
+            ? "is-interacting is-resizing"
             : gestures.mode.type === "zoom"
-              ? "canvas is-interacting is-zooming"
-              : "canvas"
-      }
+              ? "is-interacting is-zooming"
+              : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-columns={columns}
       style={{
         height: canvasPixels,
@@ -587,18 +602,31 @@ export function Dashboard() {
           edgeLimit={fading ? undefined : card.edgeLimit}
           leaving={fading}
           hasSettings={!!card.view}
+          readOnly={readOnly}
           style={card.style}
         >
           {card.view?.type === "image-gallery" ? (
             <ImageGallery
               id={card.id}
               urls={card.view.settings.slides.map((slide) => gallerySlideUrl(slide))}
-              index={card.view.settings.index}
+              index={
+                readOnly
+                  ? (galleryIndex[card.id] ?? card.view.settings.index)
+                  : card.view.settings.index
+              }
               slideshow={card.view.settings.slideshow}
               duration={card.view.settings.duration}
               paused={fading || settingsId === card.id || interacting}
               onIndex={(index) => {
                 if (fading) return
+                if (readOnly) {
+                  setGalleryIndex((current) =>
+                    current[card.id] === index
+                      ? current
+                      : { ...current, [card.id]: index },
+                  )
+                  return
+                }
                 commit((current) => ({
                   ...current,
                   widgets: current.widgets.map((widget) => {
@@ -616,18 +644,18 @@ export function Dashboard() {
             <VideoWidget url={card.view.settings.url} paused={interacting} />
           ) : null}
           {card.view?.type === "text" ? (
-            <TextWidget text={card.view.settings.text} />
+            <TextWidget text={card.view.settings.text} readOnly={readOnly} />
           ) : null}
         </WidgetCard>
       ))}
-      {gestures.menu ? (
+      {!readOnly && gestures.menu ? (
         <AddMenu
           left={gestures.menu.left}
           top={gestures.menu.top}
           onSelect={gestures.chooseType}
         />
       ) : null}
-      {settingsWidget && settingsDraft ? (
+      {!readOnly && settingsWidget && settingsDraft ? (
         <WidgetSettingsDialog
           title={widgetType(settingsWidget.type).name}
           onClose={() => {

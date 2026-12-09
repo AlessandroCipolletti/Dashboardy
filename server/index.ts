@@ -11,8 +11,6 @@ import {
 } from "./dashboard-store.js"
 import { createDiscoveryHandler } from "./discovery.js"
 import { createDashboardFiles, createDashboardFilesHandler } from "./files.js"
-import { handleLayout } from "./layout-http.js"
-import { createPostgresLayoutStore, type PostgresLayoutStore } from "./layout-store.js"
 import { createMcpHandler } from "./mcp.js"
 import { clientAddress, createCreateRateLimiter } from "./rate-limit.js"
 import { routeRequest } from "./route.js"
@@ -28,7 +26,6 @@ export async function startApi(options?: {
 }): Promise<RunningApi> {
   const env = options?.env ?? process.env
   const url = postgresUrl(env)
-  const store = createPostgresLayoutStore(url)
   const dashboards = createPostgresDashboardStore(url)
   const service = createDashboardService(dashboards)
   const rateLimit = createCreateRateLimiter(env)
@@ -55,7 +52,6 @@ export async function startApi(options?: {
     handleNodeRequest(
       (request) =>
         routeRequest(request, {
-          layout: (incoming) => handleLayout(incoming, store),
           files: filesHandler,
           dashboards: dashboardHttp,
           discovery,
@@ -72,11 +68,10 @@ export async function startApi(options?: {
     const port = await listen(server, options?.port ?? 8080)
     return {
       port,
-      close: () => closeApi(server, store, dashboards, files, purgeTimer),
+      close: () => closeApi(server, dashboards, files, purgeTimer),
     }
   } catch (error) {
     clearInterval(purgeTimer)
-    await store.close().catch(() => undefined)
     await dashboards.close().catch(() => undefined)
     await files.close().catch(() => undefined)
     throw error
@@ -95,7 +90,6 @@ function listen(server: http.Server, port: number): Promise<number> {
 
 async function closeApi(
   server: http.Server,
-  store: PostgresLayoutStore,
   dashboards: PostgresDashboardStore,
   files: { close(): Promise<void> },
   purgeTimer: ReturnType<typeof setInterval>,
@@ -104,7 +98,6 @@ async function closeApi(
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()))
   })
-  await store.close()
   await dashboards.close()
   await files.close()
 }

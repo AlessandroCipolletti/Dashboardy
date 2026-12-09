@@ -133,6 +133,7 @@ export function useGestures(input: {
   authoredRef: RefObject<Widget[]>
   placementsRef: RefObject<Map<string, Placement>>
   commit: (recipe: (document: DashboardDocument) => DashboardDocument) => void
+  readOnly: boolean
   openSettingsRef: RefObject<(id: string) => void>
   zoomFrameRef: RefObject<ZoomFrame>
   zoomOffsetRef: RefObject<number>
@@ -146,6 +147,7 @@ export function useGestures(input: {
     authoredRef,
     placementsRef,
     commit,
+    readOnly,
     openSettingsRef,
     zoomFrameRef,
     zoomOffsetRef,
@@ -163,6 +165,7 @@ export function useGestures(input: {
   const plusRef = useRef(plusCell)
   const menuRef = useRef(menu)
   const commitRef = useRef(commit)
+  const readOnlyRef = useRef(readOnly)
 
   useLayoutEffect(() => {
     modeRef.current = mode
@@ -170,7 +173,8 @@ export function useGestures(input: {
     plusRef.current = plusCell
     menuRef.current = menu
     commitRef.current = commit
-  }, [commit, handlesFor, menu, mode, plusCell])
+    readOnlyRef.current = readOnly
+  }, [commit, handlesFor, menu, mode, plusCell, readOnly])
 
   const pendingRef = useRef<Pending | null>(null)
   const holdTimer = useRef<number | null>(null)
@@ -364,6 +368,7 @@ export function useGestures(input: {
     }
 
     const trackMouse = (event: PointerEvent) => {
+      if (readOnlyRef.current) return
       if (event.pointerType !== "mouse" || modeRef.current.type !== "idle") return
       const previous = hoverPoint.current
       const distance = Math.hypot(
@@ -425,6 +430,34 @@ export function useGestures(input: {
       )
         return
       if (modeRef.current.type !== "idle") return
+
+      if (readOnlyRef.current) {
+        if (
+          closest(event.target, "[data-gallery-nav], video, button, a, input, textarea")
+        )
+          return
+        if (event.pointerType === "mouse") return
+        const widgetEl = closest(event.target, "[data-widget-id]")
+        if (!widgetEl?.dataset.widgetId) return
+        const id = widgetEl.dataset.widgetId
+        const rect = widgetEl.getBoundingClientRect()
+        beginHold(
+          {
+            kind: "widget",
+            pointerId: event.pointerId,
+            id,
+            zone: "belly",
+            startX: event.clientX,
+            startY: event.clientY,
+            offsetX: event.clientX - rect.left,
+            offsetY: event.clientY - rect.top,
+            width: rect.width,
+            height: rect.height,
+          },
+          () => clearHold(),
+        )
+        return
+      }
 
       const plus = closest(event.target, "[data-plus]")
       if (plus?.dataset.plus) {
@@ -825,8 +858,10 @@ export function useGestures(input: {
         return
       }
       if (pending && pending.pointerId === event.pointerId) {
-        if (commitGesture && pending.kind === "press") setSelected(pending.id)
-        if (commitGesture && pending.kind === "widget") {
+        if (commitGesture && !readOnlyRef.current && pending.kind === "press") {
+          setSelected(pending.id)
+        }
+        if (commitGesture && !readOnlyRef.current && pending.kind === "widget") {
           const distance = Math.hypot(
             event.clientX - pending.startX,
             event.clientY - pending.startY,
@@ -898,6 +933,7 @@ export function useGestures(input: {
     }
 
     const onDoubleClick = (event: MouseEvent) => {
+      if (readOnlyRef.current) return
       if (modeRef.current.type !== "idle") return
       if (closest(event.target, "[data-widget-id], .add-menu, .settings-layer")) return
       const cell = emptyCellAt(event.clientX, event.clientY)
@@ -907,7 +943,9 @@ export function useGestures(input: {
     }
     const onPointerUp = (event: PointerEvent) => finish(event, true)
     const onPointerCancel = (event: PointerEvent) => finish(event, false)
-    const onContextMenu = (event: Event) => event.preventDefault()
+    const onContextMenu = (event: Event) => {
+      if (!readOnlyRef.current) event.preventDefault()
+    }
     const widgetIdOf = (target: EventTarget | null): string | null => {
       return closest(target, "[data-widget-id]")?.dataset.widgetId ?? null
     }

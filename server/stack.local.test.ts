@@ -32,28 +32,30 @@ describe("local stack", { concurrency: 1 }, () => {
     return `http://127.0.0.1:${api.port}`
   }
 
-  it("writes a layout row in Postgres and reads it back", async () => {
-    const document = {
-      version: 1,
-      updatedAt: 30,
-      widgets: [{ id: "demo-compact-a", type: "compact", w: 2, h: 2, x: 0, y: 0 }],
+  it("creates a dashboard in Postgres and reads it back", async () => {
+    const created = await fetch(`${origin()}/api/app/dashboards`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Stack",
+        widgets: [{ type: "text", settings: { text: "Hi" } }],
+      }),
+    })
+    assert.equal(created.status, 201)
+    const body = (await created.json()) as {
+      id: string
+      manageToken: string
+      title: string
     }
-    const headers = { "content-type": "application/json", "x-client-id": CLIENT }
-    const missing = await fetch(`${origin()}/api/layout`, {
-      headers: { "x-client-id": "22222222-2222-4222-8222-222222222222" },
-    })
-    assert.equal(missing.status, 404)
-    const saved = await fetch(`${origin()}/api/layout`, {
-      method: "PUT",
-      headers,
-      body: JSON.stringify({ document }),
-    })
-    assert.equal(saved.status, 200)
-    const loaded = await fetch(`${origin()}/api/layout`, {
-      headers: { "x-client-id": CLIENT },
+    const loaded = await fetch(`${origin()}/api/v1/dashboards/${body.id}`, {
+      headers: { authorization: `Bearer ${body.manageToken}` },
     })
     assert.equal(loaded.status, 200)
-    assert.deepEqual(await loaded.json(), { document })
+    const view = (await loaded.json()) as { title: string; editable: boolean }
+    assert.equal(view.title, "Stack")
+    assert.equal(view.editable, true)
+    const missing = await fetch(`${origin()}/api/layout`)
+    assert.equal(missing.status, 404)
   })
 
   it("rejects a Filevora route without X-Client-Id", async () => {

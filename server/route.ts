@@ -3,7 +3,6 @@ export type RequestHandler = (request: Request) => Promise<Response>
 export async function routeRequest(
   request: Request,
   handlers: {
-    layout: RequestHandler
     files: RequestHandler
     dashboards: RequestHandler
     discovery: RequestHandler
@@ -11,7 +10,6 @@ export async function routeRequest(
   },
 ): Promise<Response> {
   const pathname = new URL(request.url).pathname
-  if (pathname === "/api/layout") return handlers.layout(request)
   if (pathname === "/api/files" || pathname.startsWith("/api/files/")) {
     return handlers.files(request)
   }

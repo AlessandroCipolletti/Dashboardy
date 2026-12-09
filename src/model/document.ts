@@ -4,8 +4,6 @@ import type { WidgetTypeId } from "../../shared/widgets.js"
 export type { DashboardDocument, Widget } from "../../shared/document.js"
 export { isDocument } from "../../shared/document.js"
 
-export const demoRevision = 2
-
 function demoWidget(
   id: string,
   type: WidgetTypeId,

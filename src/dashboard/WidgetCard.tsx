@@ -16,6 +16,7 @@ type WidgetCardProps = {
   edgeLimit?: { left: boolean; right: boolean; bottom: boolean }
   leaving?: boolean
   hasSettings?: boolean
+  readOnly?: boolean
   children?: ReactNode
   style: CSSProperties
 }
@@ -108,6 +109,7 @@ export function WidgetCard({
   edgeLimit,
   leaving,
   hasSettings,
+  readOnly,
   children,
   style,
 }: WidgetCardProps) {
@@ -142,7 +144,7 @@ export function WidgetCard({
           </>
         )}
       </div>
-      {hasSettings ? (
+      {!readOnly && hasSettings ? (
         <button
           type="button"
           className="settings"
@@ -155,30 +157,36 @@ export function WidgetCard({
           </svg>
         </button>
       ) : null}
-      <button
-        type="button"
-        className="delete"
-        data-delete={id}
-        aria-label={`Delete ${name}`}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 4 L12 12 M12 4 L4 12" />
-        </svg>
-      </button>
-      <ResizeHandle
-        name={name}
-        corner="bl"
-        locked={resizeLocked || (!axes.bl.width && !axes.bl.height)}
-        width={axes.bl.width}
-        height={axes.bl.height}
-      />
-      <ResizeHandle
-        name={name}
-        corner="br"
-        locked={resizeLocked || (!axes.br.width && !axes.br.height)}
-        width={axes.br.width}
-        height={axes.br.height}
-      />
+      {readOnly ? null : (
+        <button
+          type="button"
+          className="delete"
+          data-delete={id}
+          aria-label={`Delete ${name}`}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4 L12 12 M12 4 L4 12" />
+          </svg>
+        </button>
+      )}
+      {readOnly ? null : (
+        <>
+          <ResizeHandle
+            name={name}
+            corner="bl"
+            locked={resizeLocked || (!axes.bl.width && !axes.bl.height)}
+            width={axes.bl.width}
+            height={axes.bl.height}
+          />
+          <ResizeHandle
+            name={name}
+            corner="br"
+            locked={resizeLocked || (!axes.br.width && !axes.br.height)}
+            width={axes.br.width}
+            height={axes.br.height}
+          />
+        </>
+      )}
     </article>
   )
 }

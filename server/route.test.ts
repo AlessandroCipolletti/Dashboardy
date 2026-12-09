@@ -11,7 +11,6 @@ function handler(label: string, calls: string[]): RequestHandler {
 
 function handlers(calls: string[]) {
   return {
-    layout: handler("layout", calls),
     files: handler("files", calls),
     dashboards: handler("dashboards", calls),
     discovery: handler("discovery", calls),
@@ -20,16 +19,6 @@ function handlers(calls: string[]) {
 }
 
 describe("routeRequest", () => {
-  it("sends /api/layout to the layout handler", async () => {
-    const calls: string[] = []
-    const response = await routeRequest(
-      new Request("http://127.0.0.1/api/layout"),
-      handlers(calls),
-    )
-    assert.equal(await response.text(), "layout")
-    assert.deepEqual(calls, ["layout GET /api/layout"])
-  })
-
   it("sends /api/files to the Filevora handler", async () => {
     const calls: string[] = []
     const response = await routeRequest(
@@ -79,6 +68,11 @@ describe("routeRequest", () => {
       handlers(calls),
     )
     assert.equal(nested.status, 404)
+    const layout = await routeRequest(
+      new Request("http://127.0.0.1/api/layout"),
+      handlers(calls),
+    )
+    assert.equal(layout.status, 404)
     assert.deepEqual(calls, [])
   })
 })
