@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "knip": "knip",
     "circular": "madge --circular --extensions ts,tsx --ts-config tsconfig.json src server shared",
-    "test": "node --import tsx --test shared/document.test.ts shared/pack.test.ts server/database-url.test.ts server/layout-document.test.ts server/layout-http.test.ts server/route.test.ts src/grid/metrics.test.ts src/dashboard/zoom.test.ts",
+    "test": "node --import tsx --test shared/document.test.ts shared/pack.test.ts shared/patch.test.ts server/database-url.test.ts server/dashboard-http.test.ts server/layout-document.test.ts server/layout-http.test.ts server/route.test.ts src/grid/metrics.test.ts src/dashboard/zoom.test.ts",
     "start": "node dist/server/server/index.js",
     "test:local": "docker compose --profile test run --rm tests",
     "ci": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run knip && pnpm run circular && pnpm test",

@@ -11,13 +11,12 @@ function appBase(mode: string): string {
 function apiProxy(base: string): Record<string, ProxyOptions> {
   const mount = base === "/" ? "" : base.slice(0, -1)
   const target = process.env.API_PROXY_TARGET || "http://127.0.0.1:8080"
-  return {
-    [`${mount}/api`]: {
-      target,
-      changeOrigin: true,
-      rewrite: mount ? (path) => path.slice(mount.length) || "/" : (path) => path,
-    },
+  const rewrite = (path: string) => (mount ? path.slice(mount.length) || "/" : path)
+  const proxy: Record<string, ProxyOptions> = {}
+  for (const path of ["/api", "/mcp", "/llms.txt"]) {
+    proxy[`${mount}${path}`] = { target, changeOrigin: true, rewrite }
   }
+  return proxy
 }
 
 export default defineConfig(({ mode }) => {

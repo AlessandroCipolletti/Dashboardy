@@ -119,4 +119,54 @@ describe("local stack", { concurrency: 1 }, () => {
     const response = await fetch(`${origin()}/api/files/health`)
     assert.ok(response.status < 500)
   })
+
+  it("stores an agent dashboard in Postgres and patches it with the manage token", async () => {
+    const created = await fetch(`${origin()}/api/v1/dashboards`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Stack",
+        widgets: [{ type: "text", settings: { text: "Hi" } }],
+      }),
+    })
+    assert.equal(created.status, 201)
+    const body = (await created.json()) as {
+      id: string
+      manageToken: string
+      source: string
+      publicUrl: string
+    }
+    assert.equal(body.source, "agent")
+    assert.match(body.publicUrl, /\/app\/d\//)
+    const listed = await fetch(`${origin()}/api/v1/dashboards`)
+    assert.equal(listed.status, 200)
+    const list = (await listed.json()) as { dashboards: { id: string }[] }
+    assert.equal(
+      list.dashboards.some((item) => item.id === body.id),
+      true,
+    )
+    const loaded = await fetch(`${origin()}/api/v1/dashboards/${body.id}`, {
+      headers: { authorization: `Bearer ${body.manageToken}` },
+    })
+    assert.equal(loaded.status, 200)
+    const view = (await loaded.json()) as { editable: boolean; title: string }
+    assert.equal(view.editable, true)
+    const patched = await fetch(`${origin()}/api/v1/dashboards/${body.id}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${body.manageToken}`,
+      },
+      body: JSON.stringify({ operations: [{ op: "setTitle", title: "Stacked" }] }),
+    })
+    assert.equal(patched.status, 200)
+    assert.equal(((await patched.json()) as { title: string }).title, "Stacked")
+    const removed = await fetch(`${origin()}/api/v1/dashboards/${body.id}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${body.manageToken}` },
+    })
+    assert.equal(removed.status, 200)
+    const missing = await fetch(`${origin()}/api/v1/dashboards/${body.id}`)
+    assert.equal(missing.status, 404)
+  })
 })

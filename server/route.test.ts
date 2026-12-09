@@ -4,43 +4,75 @@ import { routeRequest, type RequestHandler } from "./route.js"
 
 function handler(label: string, calls: string[]): RequestHandler {
   return (request) => {
-    calls.push(`${label} ${new URL(request.url).pathname}`)
+    calls.push(`${label} ${request.method} ${new URL(request.url).pathname}`)
     return Promise.resolve(new Response(label))
+  }
+}
+
+function handlers(calls: string[]) {
+  return {
+    layout: handler("layout", calls),
+    files: handler("files", calls),
+    dashboards: handler("dashboards", calls),
+    discovery: handler("discovery", calls),
   }
 }
 
 describe("routeRequest", () => {
   it("sends /api/layout to the layout handler", async () => {
     const calls: string[] = []
-    const response = await routeRequest(new Request("http://127.0.0.1/api/layout"), {
-      layout: handler("layout", calls),
-      files: handler("files", calls),
-    })
+    const response = await routeRequest(
+      new Request("http://127.0.0.1/api/layout"),
+      handlers(calls),
+    )
     assert.equal(await response.text(), "layout")
-    assert.deepEqual(calls, ["layout /api/layout"])
+    assert.deepEqual(calls, ["layout GET /api/layout"])
   })
 
   it("sends /api/files to the Filevora handler", async () => {
     const calls: string[] = []
     const response = await routeRequest(
       new Request("http://127.0.0.1/api/files/health"),
-      {
-        layout: handler("layout", calls),
-        files: handler("files", calls),
-      },
+      handlers(calls),
     )
     assert.equal(await response.text(), "files")
-    assert.deepEqual(calls, ["files /api/files/health"])
+    assert.deepEqual(calls, ["files GET /api/files/health"])
+  })
+
+  it("sends dashboard and discovery paths to their handlers", async () => {
+    const calls: string[] = []
+    const routes = [
+      ["GET", "/api/health", "dashboards"],
+      ["GET", "/api/v1/dashboards", "dashboards"],
+      ["GET", "/api/v1/dashboards/abc", "dashboards"],
+      ["POST", "/api/app/dashboards", "dashboards"],
+      ["GET", "/api/v1/schema", "discovery"],
+      ["GET", "/llms.txt", "discovery"],
+      ["OPTIONS", "/mcp", "discovery"],
+    ] as const
+    for (const [method, path, label] of routes) {
+      const response = await routeRequest(
+        new Request(`http://127.0.0.1${path}`, { method }),
+        handlers(calls),
+      )
+      assert.equal(await response.text(), label)
+    }
+    assert.deepEqual(
+      calls,
+      routes.map(([method, path, label]) => `${label} ${method} ${path}`),
+    )
   })
 
   it("answers 404 for any other path", async () => {
     const calls: string[] = []
-    const response = await routeRequest(new Request("http://127.0.0.1/api/files-extra"), {
-      layout: handler("layout", calls),
-      files: handler("files", calls),
-    })
+    const response = await routeRequest(
+      new Request("http://127.0.0.1/api/files-extra"),
+      handlers(calls),
+    )
     assert.equal(response.status, 404)
     assert.equal(await response.text(), "Not found")
+    const mcp = await routeRequest(new Request("http://127.0.0.1/mcp"), handlers(calls))
+    assert.equal(mcp.status, 404)
     assert.deepEqual(calls, [])
   })
 })
