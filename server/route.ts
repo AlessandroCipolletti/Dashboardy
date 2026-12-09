@@ -7,6 +7,7 @@ export async function routeRequest(
     files: RequestHandler
     dashboards: RequestHandler
     discovery: RequestHandler
+    mcp: RequestHandler
   },
 ): Promise<Response> {
   const pathname = new URL(request.url).pathname
@@ -25,9 +26,7 @@ export async function routeRequest(
   if (pathname === "/api/v1/schema" || pathname === "/llms.txt") {
     return handlers.discovery(request)
   }
-  if (pathname === "/mcp" && request.method === "OPTIONS") {
-    return handlers.discovery(request)
-  }
+  if (pathname === "/mcp") return handlers.mcp(request)
   return new Response("Not found", {
     status: 404,
     headers: { "content-type": "text/plain; charset=utf-8" },

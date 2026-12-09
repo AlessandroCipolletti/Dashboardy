@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "knip": "knip",
     "circular": "madge --circular --extensions ts,tsx --ts-config tsconfig.json src server shared",
-    "test": "node --import tsx --test shared/document.test.ts shared/pack.test.ts shared/patch.test.ts server/database-url.test.ts server/dashboard-http.test.ts server/layout-document.test.ts server/layout-http.test.ts server/route.test.ts src/grid/metrics.test.ts src/dashboard/zoom.test.ts",
+    "test": "node --import tsx --test shared/document.test.ts shared/pack.test.ts shared/patch.test.ts server/database-url.test.ts server/dashboard-http.test.ts server/mcp.test.ts server/layout-document.test.ts server/layout-http.test.ts server/route.test.ts src/grid/metrics.test.ts src/dashboard/zoom.test.ts",
     "start": "node dist/server/server/index.js",
     "test:local": "docker compose --profile test run --rm tests",
     "ci": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run knip && pnpm run circular && pnpm test",
@@ -26,10 +26,12 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "filevora": "file:../Filevora/packages/filevora",
     "pg": "^8.16.3",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

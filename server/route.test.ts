@@ -15,6 +15,7 @@ function handlers(calls: string[]) {
     files: handler("files", calls),
     dashboards: handler("dashboards", calls),
     discovery: handler("discovery", calls),
+    mcp: handler("mcp", calls),
   }
 }
 
@@ -48,7 +49,9 @@ describe("routeRequest", () => {
       ["POST", "/api/app/dashboards", "dashboards"],
       ["GET", "/api/v1/schema", "discovery"],
       ["GET", "/llms.txt", "discovery"],
-      ["OPTIONS", "/mcp", "discovery"],
+      ["OPTIONS", "/mcp", "mcp"],
+      ["POST", "/mcp", "mcp"],
+      ["GET", "/mcp", "mcp"],
     ] as const
     for (const [method, path, label] of routes) {
       const response = await routeRequest(
@@ -71,8 +74,11 @@ describe("routeRequest", () => {
     )
     assert.equal(response.status, 404)
     assert.equal(await response.text(), "Not found")
-    const mcp = await routeRequest(new Request("http://127.0.0.1/mcp"), handlers(calls))
-    assert.equal(mcp.status, 404)
+    const nested = await routeRequest(
+      new Request("http://127.0.0.1/mcp/extra"),
+      handlers(calls),
+    )
+    assert.equal(nested.status, 404)
     assert.deepEqual(calls, [])
   })
 })

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 import { handleNodeRequest } from "filevora/http"
 import { postgresUrl } from "./database-url.js"
 import { createDashboardHandler } from "./dashboard-http.js"
-import { createDashboardService } from "./dashboard-service.js"
+import { createDashboardService, resolvePublicOrigin } from "./dashboard-service.js"
 import {
   createPostgresDashboardStore,
   type PostgresDashboardStore,
@@ -13,7 +13,8 @@ import { createDiscoveryHandler } from "./discovery.js"
 import { createDashboardFiles, createDashboardFilesHandler } from "./files.js"
 import { handleLayout } from "./layout-http.js"
 import { createPostgresLayoutStore, type PostgresLayoutStore } from "./layout-store.js"
-import { createCreateRateLimiter } from "./rate-limit.js"
+import { createMcpHandler } from "./mcp.js"
+import { clientAddress, createCreateRateLimiter } from "./rate-limit.js"
 import { routeRequest } from "./route.js"
 
 export type RunningApi = {
@@ -30,10 +31,12 @@ export async function startApi(options?: {
   const store = createPostgresLayoutStore(url)
   const dashboards = createPostgresDashboardStore(url)
   const service = createDashboardService(dashboards)
-  const dashboardHttp = createDashboardHandler({
+  const rateLimit = createCreateRateLimiter(env)
+  const dashboardHttp = createDashboardHandler({ service, rateLimit, env })
+  const mcp = createMcpHandler({
     service,
-    rateLimit: createCreateRateLimiter(env),
-    env,
+    resolveOrigin: (request) => resolvePublicOrigin(request, env),
+    checkCreateRateLimit: (request) => rateLimit.check(clientAddress(request)),
   })
   const discovery = createDiscoveryHandler(env)
   const files = createDashboardFiles(env)
@@ -56,6 +59,7 @@ export async function startApi(options?: {
           files: filesHandler,
           dashboards: dashboardHttp,
           discovery,
+          mcp,
         }),
       req,
       res,
