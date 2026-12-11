@@ -69,8 +69,8 @@ services:
     command:
       - |
         set -e
-        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "${FILES_S3_BUCKET}" 2>/dev/null \
-          || aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "${FILES_S3_BUCKET}"
+        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "${FILEVORA_S3_BUCKET}" 2>/dev/null \
+          || aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "${FILEVORA_S3_BUCKET}"
     restart: "no"
 
   deps:
@@ -119,7 +119,7 @@ services:
     env_file:
       - .env
     environment:
-      FILES_ENV: development
+      FILEVORA_ENV: development
       FILEVORA_MINIO_FORWARD: "1"
       FILEVORA_AUTO_MIGRATE: "false"
     ports:

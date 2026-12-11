@@ -26,11 +26,11 @@ const secretKeys = [
   "FILEVORA_DEFAULT_VISIBILITY",
   "FILEVORA_DELIVERY_URL_CACHE_ENABLED",
   "FILEVORA_DELIVERY_URL_CACHE_TTL_SECONDS",
-  "FILES_DEFAULT_PRESET",
-  "FILES_THUMBNAIL_WIDTH",
-  "FILES_ALLOWED_MIME_TYPES",
-  "FILES_MAX_FILE_BYTES",
-  "FILES_ALLOW_PUBLIC_FILES",
+  "FILEVORA_DEFAULT_PRESET",
+  "FILEVORA_THUMBNAIL_WIDTH",
+  "FILEVORA_ALLOWED_MIME_TYPES",
+  "FILEVORA_MAX_FILE_BYTES",
+  "FILEVORA_ALLOW_PUBLIC_FILES",
   "RATE_LIMIT_CREATE_PER_HOUR",
 ]
 
@@ -218,22 +218,20 @@ function syncRuntimeEnv(prodEnv) {
   const assets = bucketCredentials(config.buckets.assets)
   const entries = {
     NODE_ENV: "production",
-    FILES_ENV: "production",
-    FILES_PROVIDER: "embedded",
-    FILES_PROCESSING_MODE: "worker",
-    FILES_WORKER_AUTOSPAWN: "false",
+    FILEVORA_ENV: "production",
+    FILEVORA_PROCESSING_MODE: "worker",
+    FILEVORA_WORKER_AUTOSPAWN: "false",
     FILEVORA_AUTO_MIGRATE: "false",
     DATABASE_URL: postgresRef,
     FILEVORA_DATABASE_URL: postgresRef,
     REDIS_URL: redisRef,
-    FILES_STORAGE_DRIVER: "s3",
-    FILES_S3_ENDPOINT: assets.endpoint || assets.url || assets.s3Endpoint,
-    FILES_S3_BUCKET:
+    FILEVORA_S3_ENDPOINT: assets.endpoint || assets.url || assets.s3Endpoint,
+    FILEVORA_S3_BUCKET:
       assets.bucketName || assets.bucket || assets.name || config.buckets.assets,
-    FILES_S3_REGION: assets.region || config.bucketRegion,
-    FILES_S3_ACCESS_KEY_ID: assets.accessKeyId || assets.accessKey,
-    FILES_S3_SECRET_ACCESS_KEY: assets.secretAccessKey || assets.secretKey,
-    FILES_S3_FORCE_PATH_STYLE: "true",
+    FILEVORA_S3_REGION: assets.region || config.bucketRegion,
+    FILEVORA_S3_ACCESS_KEY_ID: assets.accessKeyId || assets.accessKey,
+    FILEVORA_S3_SECRET_ACCESS_KEY: assets.secretAccessKey || assets.secretKey,
+    FILEVORA_S3_FORCE_PATH_STYLE: "true",
     PUBLIC_BASE_URL: prodEnv.PUBLIC_BASE_URL || "",
   }
   for (const key of secretKeys) {
