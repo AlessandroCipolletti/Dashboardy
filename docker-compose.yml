@@ -82,9 +82,7 @@ services:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     volumes:
       - .:/app
-      - ../Filevora:/src/Filevora:ro
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     restart: "no"
 
   migrate:
@@ -100,7 +98,6 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,7 +127,6 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     depends_on:
       postgres:
         condition: service_healthy
@@ -170,7 +166,6 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     depends_on:
       postgres:
         condition: service_healthy
@@ -200,7 +195,6 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     depends_on:
       deps:
         condition: service_completed_successfully
@@ -226,7 +220,6 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - filevora_build:/Filevora
     depends_on:
       postgres:
         condition: service_healthy
@@ -244,4 +237,3 @@ volumes:
   redis_data:
   minio_data:
   node_modules:
-  filevora_build:

@@ -4,7 +4,6 @@
  * Commands: deploy | wake | hibernate | dns
  *
  * Reads secrets from .env.prod and never prints their values.
- * Copies the local Filevora package into vendor/filevora for the upload, then deletes it.
  */
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
@@ -15,7 +14,6 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const config = JSON.parse(
   fs.readFileSync(path.join(repoRoot, "infra/railway/services.json"), "utf8"),
 )
-const vendorDir = path.join(repoRoot, "vendor/filevora")
 const secretKeys = [
   "FILEVORA_SIGNING_SECRET",
   "FILEVORA_GEMINI_API_KEY",
@@ -311,34 +309,6 @@ function setReplicas(name, replicas) {
   run(["down", "--service", name, "--yes"], { allowFail: true })
 }
 
-function vendorFilevora() {
-  const source = path.resolve(repoRoot, "../Filevora/packages/filevora")
-  if (!fs.existsSync(path.join(source, "dist", "server", "index.js"))) {
-    throw new Error(
-      "Build Filevora before deploy: cd ../Filevora && pnpm install && pnpm --filter filevora build",
-    )
-  }
-  fs.rmSync(vendorDir, { recursive: true, force: true })
-  fs.mkdirSync(vendorDir, { recursive: true })
-  for (const name of [
-    "package.json",
-    "README.md",
-    "LICENSE",
-    "capabilities.json",
-    "bin",
-    "dist",
-  ]) {
-    const from = path.join(source, name)
-    if (!fs.existsSync(from)) continue
-    fs.cpSync(from, path.join(vendorDir, name), { recursive: true })
-  }
-  console.log("Vendored Filevora into vendor/filevora")
-}
-
-function removeVendor() {
-  fs.rmSync(path.join(repoRoot, "vendor"), { recursive: true, force: true })
-}
-
 function deployAll() {
   ensureDatabase("postgres", config.dataServices.postgres)
   ensureDatabase("redis", config.dataServices.redis)
@@ -350,14 +320,9 @@ function deployAll() {
   }
   const prodEnv = parseEnvFile(path.join(repoRoot, ".env.prod"))
   syncRuntimeEnv(prodEnv)
-  vendorFilevora()
-  try {
-    for (const service of config.compute) {
-      console.log(`Deploying ${service.name}`)
-      run(["up", "--service", service.name, "--detach", "-y", "-c"])
-    }
-  } finally {
-    removeVendor()
+  for (const service of config.compute) {
+    console.log(`Deploying ${service.name}`)
+    run(["up", "--service", service.name, "--detach", "-y", "-c"])
   }
   attachCustomDomain(prodEnv)
   printDnsChecklist(prodEnv)
