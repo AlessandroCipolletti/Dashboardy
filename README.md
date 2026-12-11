@@ -8,19 +8,13 @@ A responsive grid dashboard for people and for AI agents. There is no login. Any
 
 - Docker, with Compose v2
 - Node.js 22.13 or later and pnpm 10, for `pnpm test` and `pnpm run ci` on the host
-- The [Filevora](https://github.com/AlessandroCipolletti/Filevora) repo checked out next to this one, at `../Filevora`
 
 Local work runs in Docker. The stack is Vite, a Node API, a Filevora worker, PostgreSQL, Redis, and MinIO. Production is one public Node service that serves the built site and the API, plus a private worker, with Postgres, Redis, and an S3 bucket. See [Railway](docs/deployment-railway.md).
 
 ## Local start
 
-Build the Filevora package once on the host. `pnpm run ci` typechecks against it.
-
 ```bash
-cd ../Filevora
 pnpm install
-pnpm --filter filevora build
-cd ../Dashboardy
 cp .env.example .env
 ```
 
@@ -36,7 +30,7 @@ pnpm dev
 | ---------------- | ---------------------------------------------------------------------- |
 | `127.0.0.1:5173` | Vite. It proxies `/api`, `/mcp`, and `/llms.txt` to the Node API.      |
 | `127.0.0.1:8080` | Node API. Dashboards are `/api/v1/dashboards`. Files are `/api/files`. |
-| `127.0.0.1:9000` | MinIO S3. `FILES_S3_ENDPOINT` is `http://localhost:9000`.              |
+| `127.0.0.1:9000` | MinIO S3. `FILEVORA_S3_ENDPOINT` is `http://localhost:9000`.           |
 | `127.0.0.1:9001` | MinIO console                                                          |
 
 The browser sends each image part to the API. Filevora writes the bytes to MinIO. The API and the worker call S3 at `http://localhost:9000`, and those containers forward their own `127.0.0.1:9000` to the MinIO service. When a session also returns a signed part URL, the browser uploads to that URL instead. Signed URLs use the same `localhost:9000` address, so port 9000 on the host has to be free before `pnpm dev`.
@@ -78,7 +72,7 @@ The API listens on port 8080 inside the stack, or on `PORT` when that variable i
 - before a push, through the Husky hook `.husky/pre-push`
 - on GitHub, on every push to the `main` branch (`.github/workflows/ci.yml`)
 
-GitHub checks out Filevora, builds it, and links it beside this repo before `pnpm install`. `pnpm test:local` stays on your machine, where Docker is already the local stack.
+`pnpm test:local` stays on your machine, where Docker is already the local stack.
 
 ## Agent API
 

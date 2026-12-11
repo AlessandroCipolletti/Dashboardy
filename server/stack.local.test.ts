@@ -8,11 +8,11 @@ const CLIENT = "11111111-1111-4111-8111-111111111111"
 function stackEnv(): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    FILES_ENV: "test",
-    FILES_PROCESSING_MODE: "sync",
+    FILEVORA_ENV: "test",
+    FILEVORA_PROCESSING_MODE: "sync",
     FILEVORA_AUTO_MIGRATE: "false",
     FILEVORA_DESCRIBE_ASSETS: "false",
-    FILES_WORKER_AUTOSPAWN: "false",
+    FILEVORA_WORKER_AUTOSPAWN: "false",
   }
 }
 
@@ -65,7 +65,7 @@ describe("local stack", { concurrency: 1 }, () => {
 
   it("uploads a PNG and serves the optimized public image", async () => {
     const png = samplePng()
-    const created = await fetch(`${origin()}/api/files/sessions`, {
+    const created = await fetch(`${origin()}/api/files/uploads`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-client-id": CLIENT },
       body: JSON.stringify({
@@ -77,15 +77,15 @@ describe("local stack", { concurrency: 1 }, () => {
       }),
     })
     assert.equal(created.status, 201)
-    const session = (await created.json()) as {
+    const upload = (await created.json()) as {
       id: string
-      assetId: string
+      fileId: string
       partCount: number
       partUrls: Record<string, string>
     }
-    assert.equal(session.partCount, 1)
+    assert.equal(upload.partCount, 1)
     const uploaded = await fetch(
-      `${origin()}/api/files/sessions/${encodeURIComponent(session.id)}/parts/1`,
+      `${origin()}/api/files/uploads/${encodeURIComponent(upload.id)}/parts/1`,
       {
         method: "PUT",
         headers: { "x-client-id": CLIENT },
@@ -98,7 +98,7 @@ describe("local stack", { concurrency: 1 }, () => {
       throw new Error("The upload part did not return an ETag.")
     }
     const completed = await fetch(
-      `${origin()}/api/files/sessions/${encodeURIComponent(session.id)}/complete`,
+      `${origin()}/api/files/uploads/${encodeURIComponent(upload.id)}/complete`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-client-id": CLIENT },
@@ -107,9 +107,9 @@ describe("local stack", { concurrency: 1 }, () => {
     )
     assert.equal(completed.status, 200)
     const body = (await completed.json()) as { file?: { id?: string }; id?: string }
-    const assetId = body.file?.id ?? body.id ?? session.assetId
+    const fileId = body.file?.id ?? body.id ?? upload.fileId
     const image = await fetch(
-      `${origin()}/api/files/public/${encodeURIComponent(assetId)}/optimized`,
+      `${origin()}/api/files/public/${encodeURIComponent(fileId)}/optimized`,
     )
     assert.equal(image.status, 200)
     assert.match(image.headers.get("content-type") ?? "", /^image\//)

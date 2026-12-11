@@ -15,15 +15,7 @@ From the repo root, with the Railway CLI logged in (`railway login`) and this di
 | `pnpm hibernate` | Stop web and worker. Postgres, Redis, and the bucket stay               |
 | `pnpm dns`       | Print the CNAME and `_railway-verify` TXT records for the custom domain |
 
-`pnpm deploy` reads secrets from **`.env.prod`** (not committed) and writes them to Railway variables. It does not print secret values. Build Filevora first so the script can vendor it:
-
-```bash
-cd ../Filevora
-pnpm install
-pnpm --filter filevora build
-```
-
-The script copies that package into `vendor/filevora` for the upload, then deletes the copy. `railway up` never has to see `file:../Filevora`.
+`pnpm deploy` reads secrets from **`.env.prod`** (not committed) and writes them to Railway variables. It does not print secret values.
 
 ## `.env.prod`
 
