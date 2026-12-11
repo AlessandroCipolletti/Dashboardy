@@ -11,7 +11,7 @@ function stackEnv(): NodeJS.ProcessEnv {
     FILEVORA_ENV: "test",
     FILEVORA_PROCESSING_MODE: "sync",
     FILEVORA_AUTO_MIGRATE: "false",
-    FILEVORA_DESCRIBE_ASSETS: "false",
+    FILEVORA_DESCRIBE_FILES: "false",
     FILEVORA_WORKER_AUTOSPAWN: "false",
   }
 }

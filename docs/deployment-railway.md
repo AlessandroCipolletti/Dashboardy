@@ -23,7 +23,7 @@ From the repo root, with the Railway CLI logged in (`railway login`) and this di
 PUBLIC_BASE_URL=https://dashboardy.example.com
 FILEVORA_SIGNING_SECRET=replace-with-a-long-random-string
 FILEVORA_GEMINI_API_KEY=replace-with-a-google-ai-studio-key
-FILEVORA_DESCRIBE_ASSETS=true
+FILEVORA_DESCRIBE_FILES=true
 RATE_LIMIT_CREATE_PER_HOUR=30
 ```
 
