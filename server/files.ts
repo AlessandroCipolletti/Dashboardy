@@ -6,7 +6,7 @@ import { postgresUrl } from "./database-url.js"
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]
 
 export function createDashboardFiles(env: NodeJS.ProcessEnv): Files {
-  return createFiles({ metadata: { url: postgresUrl(env) } }, env)
+  return createFiles({ database: { url: postgresUrl(env) } }, env)
 }
 
 export function createDashboardFilesHandler(

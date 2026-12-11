@@ -4,9 +4,9 @@ const IMAGE_PRESET = "web-optimized"
 const POLL_MS = 1000
 const WAIT_MS = 180_000
 
-type SessionResponse = {
+type UploadResponse = {
   id: string
-  assetId: string
+  fileId: string
   partSize: number
   partCount: number
   partUrls?: Record<string, string>
@@ -75,11 +75,11 @@ async function filesFetch(path: string, init: RequestInit = {}): Promise<unknown
 
 function assetIdFrom(body: unknown): string {
   if (!isRecord(body))
-    throw new FilesError("INVALID_CONFIG", "The file response had no asset id.")
+    throw new FilesError("INVALID_CONFIG", "The file response had no file id.")
   const nested = isRecord(body.file) ? body.file : body
-  const id = nested.id ?? nested.assetId
+  const id = nested.id ?? nested.fileId
   if (typeof id !== "string" || id === "") {
-    throw new FilesError("INVALID_CONFIG", "The file response had no asset id.")
+    throw new FilesError("INVALID_CONFIG", "The file response had no file id.")
   }
   return id
 }
@@ -96,9 +96,9 @@ async function putSignedPart(url: string, body: Blob): Promise<string> {
   return etag
 }
 
-async function putApiPart(sessionId: string, part: number, body: Blob): Promise<string> {
+async function putApiPart(uploadId: string, part: number, body: Blob): Promise<string> {
   const result = await filesFetch(
-    `/sessions/${encodeURIComponent(sessionId)}/parts/${part}`,
+    `/uploads/${encodeURIComponent(uploadId)}/parts/${part}`,
     { method: "PUT", body },
   )
   if (!isRecord(result) || typeof result.etag !== "string" || result.etag === "") {
@@ -108,7 +108,7 @@ async function putApiPart(sessionId: string, part: number, body: Blob): Promise<
 }
 
 export async function uploadImage(file: File): Promise<string> {
-  const created = (await filesFetch("/sessions", {
+  const created = (await filesFetch("/uploads", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -118,7 +118,7 @@ export async function uploadImage(file: File): Promise<string> {
       preset: IMAGE_PRESET,
       visibility: "public",
     }),
-  })) as SessionResponse
+  })) as UploadResponse
   if (
     created.id === "" ||
     !Number.isInteger(created.partCount) ||
@@ -126,7 +126,7 @@ export async function uploadImage(file: File): Promise<string> {
     !Number.isInteger(created.partSize) ||
     created.partSize < 1
   ) {
-    throw new FilesError("INVALID_CONFIG", "The upload session response was incomplete.")
+    throw new FilesError("INVALID_CONFIG", "The upload response was incomplete.")
   }
   const parts: { partNumber: number; etag: string }[] = []
   for (let part = 1; part <= created.partCount; part += 1) {
@@ -139,7 +139,7 @@ export async function uploadImage(file: File): Promise<string> {
     parts.push({ partNumber: part, etag })
   }
   const completed = await filesFetch(
-    `/sessions/${encodeURIComponent(created.id)}/complete`,
+    `/uploads/${encodeURIComponent(created.id)}/complete`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -150,7 +150,7 @@ export async function uploadImage(file: File): Promise<string> {
 }
 
 export async function importImage(url: string): Promise<string> {
-  const created = await filesFetch("/assets/from-url", {
+  const created = await filesFetch("/files/from-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
