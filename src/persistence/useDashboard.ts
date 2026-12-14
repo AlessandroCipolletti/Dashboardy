@@ -173,6 +173,17 @@ export function useDashboard(id: string, token: string | null) {
     }
   }, [id, publish, token])
 
+  const flushNow = useCallback(async () => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current)
+      timer.current = null
+    }
+    if (!dirty.current || !editable.current || !latest.current) return
+    const ticket = generation.current + 1
+    generation.current = ticket
+    await flush(ticket)
+  }, [flush])
+
   useEffect(() => {
     const send = () => {
       const snapshot = latest.current
@@ -195,9 +206,14 @@ export function useDashboard(id: string, token: string | null) {
         }),
       })
     }
+    const onVisibility = () => {
+      if (document.hidden) send()
+    }
     window.addEventListener("pagehide", send)
+    document.addEventListener("visibilitychange", onVisibility)
     return () => {
       window.removeEventListener("pagehide", send)
+      document.removeEventListener("visibilitychange", onVisibility)
       send()
     }
   }, [id, token])
@@ -230,5 +246,5 @@ export function useDashboard(id: string, token: string | null) {
     [publish, schedule],
   )
 
-  return { state, commit, rename }
+  return { state, commit, rename, flushNow }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { apiUrl, pageUrl } from "../api"
 import {
   getLocalToken,
@@ -44,11 +44,135 @@ function widgetLabel(count: number): string {
   return count === 1 ? "1 widget" : `${count} widgets`
 }
 
+/** Owner open URL includes ?token= from localStorage. Plain id stays the public link. */
+function dashboardHref(id: string): string {
+  const base = `/app/d/${encodeURIComponent(id)}`
+  const token = getLocalToken(id)
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base
+}
+
+function capitalizeTitle(value: string): string {
+  if (value.length === 0) return value
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1)
+}
+
+function focusedTitleInput(): HTMLInputElement | null {
+  const active = document.activeElement
+  if (
+    active instanceof HTMLInputElement &&
+    active.classList.contains("workspace-title-input")
+  ) {
+    return active
+  }
+  return null
+}
+
+function WorkspaceTitleField({
+  id,
+  title,
+  token,
+  onSaved,
+  onError,
+}: {
+  id: string
+  title: string
+  token: string
+  onSaved: (title: string) => void
+  onError: (message: string) => void
+}) {
+  const [value, setValue] = useState(() => capitalizeTitle(title))
+  const [saving, setSaving] = useState(false)
+  const skipBlur = useRef(false)
+
+  const save = async () => {
+    const next =
+      value.trim().length === 0 ? "Untitled dashboard" : capitalizeTitle(value.trim())
+    setValue(next)
+    if (next === title) return
+    setSaving(true)
+    try {
+      const response = await fetch(
+        apiUrl(`/api/v1/dashboards/${encodeURIComponent(id)}`),
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ operations: [{ op: "setTitle", title: next }] }),
+        },
+      )
+      if (!response.ok) {
+        setValue(capitalizeTitle(title))
+        onError(`The title could not be saved (${response.status}).`)
+        return
+      }
+      const body: unknown = await response.json()
+      const saved =
+        typeof body === "object" &&
+        body !== null &&
+        typeof (body as { title?: unknown }).title === "string"
+          ? capitalizeTitle((body as { title: string }).title)
+          : next
+      setValue(saved)
+      onSaved(saved)
+    } catch {
+      setValue(capitalizeTitle(title))
+      onError("The title could not be saved.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <label
+      className="workspace-title-field"
+      data-value={value || " "}
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      <input
+        className="workspace-title-input"
+        aria-label="Dashboard title"
+        value={value}
+        maxLength={120}
+        disabled={saving}
+        onChange={(event) => setValue(capitalizeTitle(event.target.value))}
+        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            skipBlur.current = true
+            event.currentTarget.blur()
+            void save().finally(() => {
+              skipBlur.current = false
+            })
+            return
+          }
+          if (event.key === "Escape") {
+            event.preventDefault()
+            setValue(capitalizeTitle(title))
+            skipBlur.current = true
+            event.currentTarget.blur()
+          }
+        }}
+        onBlur={() => {
+          if (skipBlur.current) {
+            skipBlur.current = false
+            return
+          }
+          void save()
+        }}
+      />
+    </label>
+  )
+}
+
 export function WorkspacePage() {
   const [list, setList] = useState<ListState>({ status: "loading" })
   const [creating, setCreating] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const suppressOpen = useRef(false)
 
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -115,7 +239,9 @@ export function WorkspacePage() {
       }
       const created = body as { id: string; manageToken: string }
       setLocalToken(created.id, created.manageToken)
-      navigate(`/app/d/${encodeURIComponent(created.id)}`)
+      navigate(
+        `/app/d/${encodeURIComponent(created.id)}?token=${encodeURIComponent(created.manageToken)}`,
+      )
     } catch {
       setNotice("A new dashboard could not be created.")
     } finally {
@@ -171,6 +297,40 @@ export function WorkspacePage() {
     }
   }
 
+  const openDashboard = (id: string) => {
+    if (suppressOpen.current) {
+      suppressOpen.current = false
+      return
+    }
+    navigate(dashboardHref(id))
+  }
+
+  const blurTitleIfEditing = (blockOpen: boolean) => {
+    const active = focusedTitleInput()
+    if (!active) return false
+    if (blockOpen) {
+      suppressOpen.current = true
+      window.setTimeout(() => {
+        suppressOpen.current = false
+      }, 400)
+    }
+    active.blur()
+    return true
+  }
+
+  const updateTitle = (id: string, title: string) => {
+    setList((current) =>
+      current.status === "ready"
+        ? {
+            status: "ready",
+            dashboards: current.dashboards.map((item) =>
+              item.id === id ? { ...item, title, updatedAt: Date.now() } : item,
+            ),
+          }
+        : current,
+    )
+  }
+
   return (
     <main className="workspace">
       <header className="workspace-header">
@@ -217,49 +377,81 @@ export function WorkspacePage() {
         <ul className="workspace-list">
           {list.dashboards.map((dashboard) => {
             const owned = hasLocalToken(dashboard.id)
-            const href = `/app/d/${encodeURIComponent(dashboard.id)}`
+            const token = getLocalToken(dashboard.id)
             return (
-              <li className="workspace-item" key={dashboard.id}>
-                <div className="workspace-item-main">
-                  <AppLink className="workspace-title" to={href}>
-                    {dashboard.title}
-                  </AppLink>
-                  <div className="workspace-meta">
-                    <span className="pill">
-                      {dashboard.source === "agent" ? "Agent" : "UI"}
-                    </span>
-                    <span className={owned ? "pill is-editable" : "pill"}>
-                      {owned ? "Editable" : "Read-only"}
-                    </span>
-                    <span>{widgetLabel(dashboard.widgetCount)}</span>
-                    <span>{relativeTime(dashboard.updatedAt)}</span>
-                    {dashboard.expiresAt !== null ? (
-                      <span className="pill is-expiry">
-                        {expiryLabel(dashboard.expiresAt)}
+              <li key={dashboard.id}>
+                <div
+                  className="workspace-item"
+                  role="link"
+                  tabIndex={0}
+                  onMouseDown={(event) => {
+                    if (event.button !== 0) return
+                    blurTitleIfEditing(true)
+                  }}
+                  onClick={() => openDashboard(dashboard.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault()
+                      if (blurTitleIfEditing(true)) return
+                      openDashboard(dashboard.id)
+                    }
+                  }}
+                >
+                  <div className="workspace-item-main">
+                    {owned && token ? (
+                      <WorkspaceTitleField
+                        key={`${dashboard.id}:${dashboard.title}`}
+                        id={dashboard.id}
+                        title={dashboard.title}
+                        token={token}
+                        onSaved={(title) => updateTitle(dashboard.id, title)}
+                        onError={setNotice}
+                      />
+                    ) : (
+                      <p className="workspace-title-text">{dashboard.title}</p>
+                    )}
+                    <div className="workspace-meta">
+                      <span className="pill">
+                        {dashboard.source === "agent" ? "Agent" : "UI"}
                       </span>
+                      <span className={owned ? "pill is-editable" : "pill"}>
+                        {owned ? "Editable" : "Read-only"}
+                      </span>
+                      <span>{widgetLabel(dashboard.widgetCount)}</span>
+                      <span>{relativeTime(dashboard.updatedAt)}</span>
+                      {dashboard.expiresAt !== null ? (
+                        <span className="pill is-expiry">
+                          {expiryLabel(dashboard.expiresAt)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div
+                    className="workspace-actions"
+                    onMouseDown={(event: MouseEvent) => {
+                      event.stopPropagation()
+                      blurTitleIfEditing(false)
+                    }}
+                    onClick={(event: MouseEvent) => event.stopPropagation()}
+                    onKeyDown={(event) => event.stopPropagation()}
+                  >
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={() => void copyLink(dashboard)}
+                    >
+                      {copiedId === dashboard.id ? "Copied" : "Copy link"}
+                    </button>
+                    {owned ? (
+                      <button
+                        className="text-button is-danger"
+                        type="button"
+                        onClick={() => void remove(dashboard)}
+                      >
+                        Delete
+                      </button>
                     ) : null}
                   </div>
-                </div>
-                <div className="workspace-actions">
-                  <AppLink className="text-button" to={href}>
-                    Open
-                  </AppLink>
-                  <button
-                    className="text-button"
-                    type="button"
-                    onClick={() => void copyLink(dashboard)}
-                  >
-                    {copiedId === dashboard.id ? "Copied" : "Copy link"}
-                  </button>
-                  {owned ? (
-                    <button
-                      className="text-button is-danger"
-                      type="button"
-                      onClick={() => void remove(dashboard)}
-                    >
-                      Delete
-                    </button>
-                  ) : null}
                 </div>
               </li>
             )

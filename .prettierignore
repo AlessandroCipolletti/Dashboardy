@@ -5,3 +5,4 @@ pnpm-lock.yaml
 .pnpm-store
 .cursor
 .vscode
+graphify-out

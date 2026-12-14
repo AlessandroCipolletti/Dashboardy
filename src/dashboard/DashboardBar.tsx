@@ -12,6 +12,7 @@ export function DashboardBar({
   expiresAt,
   urlToken,
   onRename,
+  onBeforeCopy,
 }: {
   id: string
   title: string
@@ -20,11 +21,17 @@ export function DashboardBar({
   expiresAt: number | null
   urlToken: string | null
   onRename: (title: string) => void
+  onBeforeCopy?: () => Promise<void>
 }) {
   const [copied, setCopied] = useState<"public" | "edit" | null>(null)
+  const [copying, setCopying] = useState(false)
 
   const copy = async (kind: "public" | "edit", url: string) => {
+    if (copying) return
+    setCopying(true)
     try {
+      if (onBeforeCopy) await onBeforeCopy()
+      if (!navigator.clipboard?.writeText) return
       await navigator.clipboard.writeText(url)
       setCopied(kind)
       window.setTimeout(
@@ -33,6 +40,8 @@ export function DashboardBar({
       )
     } catch {
       setCopied(null)
+    } finally {
+      setCopying(false)
     }
   }
 
@@ -48,7 +57,17 @@ export function DashboardBar({
 
   return (
     <header className="dashboard-bar">
-      <AppLink className="text-button" to="/app">
+      <AppLink className="text-button dashboard-back" to="/app">
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path
+            d="M10.5 3.5 6 8l4.5 4.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
         Dashboards
       </AppLink>
       {editable ? (
@@ -82,17 +101,19 @@ export function DashboardBar({
         <button
           className="text-button"
           type="button"
+          disabled={copying}
           onClick={() => void copy("public", publicLink)}
         >
-          {copied === "public" ? "Copied" : "Copy public link"}
+          {copied === "public" ? "Copied" : copying ? "Saving…" : "Copy public link"}
         </button>
         {editLink ? (
           <button
             className="text-button"
             type="button"
+            disabled={copying}
             onClick={() => void copy("edit", editLink)}
           >
-            {copied === "edit" ? "Copied" : "Copy edit link"}
+            {copied === "edit" ? "Copied" : copying ? "Saving…" : "Copy edit link"}
           </button>
         ) : null}
       </div>

@@ -1,8 +1,8 @@
 # Dashboardy
 
-A responsive grid dashboard for people and for AI agents. There is no login. Anyone with a dashboard id can view it. Editing needs the manage token returned when the dashboard was created, or the browser that created it in the workspace.
+A responsive grid dashboard for people and for AI agents. There is no login. Anyone with a dashboard id can view it. Editing needs the manage token returned when the dashboard was created. The workspace stores that token in the browser and opens `/app/d/:id?token=...` for owners. A plain `/app/d/:id` link is always read-only, even in the browser that created the dashboard.
 
-`/` is the public landing page. `/app` lists every live dashboard, newest first. `/app/d/:id` is read-only. `/app/d/:id?token=...` is the owner view and saves edits. A token in the address bar is not stored in the browser. Dashboards created through the API or MCP expire after 7 days. Dashboards created in the workspace do not expire.
+`/` is the public landing page. `/app` lists every live dashboard, newest first. `/app/d/:id` is read-only. `/app/d/:id?token=...` is the owner view and saves edits. Agent `?token=` links are not written into localStorage. Dashboards created through the API or MCP expire after 7 days. Dashboards created in the workspace do not expire.
 
 ## Requirements
 
