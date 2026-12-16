@@ -36,10 +36,10 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:${DASHBOARDY_WEB_PORT:-5174},http://127.0.0.1:${DASHBOARDY_WEB_PORT:-5174}
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${DASHBOARDY_MINIO_API_PORT:-9100}:9000"
+      - "127.0.0.1:${DASHBOARDY_MINIO_CONSOLE_PORT:-9101}:9001"
     volumes:
       - minio_data:/data
     healthcheck:
@@ -123,7 +123,7 @@ services:
       FILEVORA_MINIO_FORWARD: "1"
       FILEVORA_AUTO_MIGRATE: "false"
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${DASHBOARDY_API_PORT:-8180}:8080"
     volumes:
       - .:/app
       - node_modules:/app/node_modules
@@ -185,13 +185,13 @@ services:
     build:
       context: docker/node
     working_dir: /app
-    command: ["pnpm", "exec", "vite", "--host", "0.0.0.0", "--port", "5173"]
+    command: ["pnpm", "exec", "vite", "--host", "0.0.0.0", "--port", "${DASHBOARDY_WEB_PORT:-5174}"]
     environment:
       API_PROXY_TARGET: http://api:8080
       CHOKIDAR_USEPOLLING: "true"
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     ports:
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:${DASHBOARDY_WEB_PORT:-5174}:${DASHBOARDY_WEB_PORT:-5174}"
     volumes:
       - .:/app
       - node_modules:/app/node_modules

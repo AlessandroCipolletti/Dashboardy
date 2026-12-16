@@ -68,7 +68,7 @@ export async function startApi(options?: {
     })
   })
   try {
-    const port = await listen(server, options?.port ?? (Number(env.PORT) || 8080))
+    const port = await listen(server, options?.port ?? (Number(env.PORT) || 8180))
     return {
       port,
       close: () => closeApi(server, dashboards, files, purgeTimer),

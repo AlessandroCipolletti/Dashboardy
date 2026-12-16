@@ -10,7 +10,7 @@ function appBase(mode: string): string {
 
 function apiProxy(base: string): Record<string, ProxyOptions> {
   const mount = base === "/" ? "" : base.slice(0, -1)
-  const target = process.env.API_PROXY_TARGET || "http://127.0.0.1:8080"
+  const target = process.env.API_PROXY_TARGET || "http://127.0.0.1:8180"
   const rewrite = (path: string) => (mount ? path.slice(mount.length) || "/" : path)
   const proxy: Record<string, ProxyOptions> = {}
   for (const path of ["/api", "/mcp", "/llms.txt"]) {

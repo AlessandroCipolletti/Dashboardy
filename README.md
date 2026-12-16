@@ -24,16 +24,16 @@ Edit `.env` and replace `FILEVORA_GEMINI_API_KEY` with a key from Google AI Stud
 pnpm dev
 ```
 
-`pnpm dev` is `docker compose up --build`. Open `http://127.0.0.1:5173`.
+`pnpm dev` is `docker compose up --build`. Open `http://127.0.0.1:5174` (host port `DASHBOARDY_WEB_PORT` in `.env`; see `../LOCAL_DEV_PORTS.md`).
 
 | Port             | What it is                                                             |
 | ---------------- | ---------------------------------------------------------------------- |
-| `127.0.0.1:5173` | Vite. It proxies `/api`, `/mcp`, and `/llms.txt` to the Node API.      |
-| `127.0.0.1:8080` | Node API. Dashboards are `/api/v1/dashboards`. Files are `/api/files`. |
-| `127.0.0.1:9000` | MinIO S3. `FILEVORA_S3_ENDPOINT` is `http://localhost:9000`.           |
+| `127.0.0.1:5174` | Vite. It proxies `/api`, `/mcp`, and `/llms.txt` to the Node API.      |
+| `127.0.0.1:8180` | Node API. Dashboards are `/api/v1/dashboards`. Files are `/api/files`. |
+| `127.0.0.1:9100` | MinIO S3. `FILEVORA_S3_ENDPOINT` is `http://localhost:9100`.           |
 | `127.0.0.1:9001` | MinIO console                                                          |
 
-The browser sends each image part to the API. Filevora writes the bytes to MinIO. The API and the worker call S3 at `http://localhost:9000`, and those containers forward their own `127.0.0.1:9000` to the MinIO service. When an upload also returns a signed part URL, the browser uploads to that URL instead. Signed URLs use the same `localhost:9000` address, so port 9000 on the host has to be free before `pnpm dev`.
+The browser sends each image part to the API. Filevora writes the bytes to MinIO. The API and the worker call S3 at `http://localhost:9100`, and those containers forward their own `127.0.0.1:9000` to the MinIO service. When an upload also returns a signed part URL, the browser uploads to that URL instead. Signed URLs use the same `localhost:9100` address, so that host port has to be free before `pnpm dev`.
 
 `pnpm dev:down` stops the containers and keeps the database, Redis, and MinIO volumes.
 
@@ -43,7 +43,7 @@ The server decides whether an image gets a description: `FILEVORA_DESCRIBE_FILES
 
 A one-shot `migrate` container creates the Filevora tables before the API and worker start. Both of those run with `FILEVORA_AUTO_MIGRATE=false`. The API creates the `dashboards` table on the first dashboard request.
 
-The API listens on port 8080 inside the stack, or on `PORT` when that variable is set. `pnpm build` writes the site to `dist/`. `pnpm build:server` compiles the API to `dist/server/server/index.js`, started with `node dist/server/server/index.js`. That process serves `dist/` when `index.html` is present. The dev stack runs the API through `tsx`, and Vite serves the site.
+The API listens on port 8080 inside the stack (published as `8180` on the host), or on `PORT` when that variable is set. `pnpm build` writes the site to `dist/`. `pnpm build:server` compiles the API to `dist/server/server/index.js`, started with `node dist/server/server/index.js`. That process serves `dist/` when `index.html` is present. The dev stack runs the API through `tsx`, and Vite serves the site.
 
 ## Scripts
 
